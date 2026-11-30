@@ -1,6 +1,6 @@
 {
   "name": "overallcost",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "type": "module",
   "description": "OverAllCost \u2014 Total, Today, Session and Agent costs directly in the OpenCode bar, terminal footer and Desktop card. By Maximilian B\u00f6ck; built on Leonhard Kessler's overall-costs plugin.",

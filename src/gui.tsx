@@ -418,13 +418,34 @@ export default Plugin.define({
 
     say(`setup startet (id=${ctx.id}, display=${DISPLAY_MODE}, cardStyle=${CARD_STYLE}, currency=${CURRENCY})`)
 
-    // Legende und Verwendungsstab: "overall" (Standard, Gesamt), "weekly", "monthly".
-    const BAR_STAT_OPTS = new Set(["overall", "weekly", "monthly"])
-    const BAR_STAT_CFG = (ctx.options ?? {} as { barStat?: string }).barStat
-    const BAR_STAT =
-      typeof BAR_STAT_CFG === "string" && BAR_STAT_OPTS.has(BAR_STAT_CFG.toLowerCase())
-        ? BAR_STAT_CFG.toLowerCase()
-        : "overall"
+    // Option "barStats": welche Stats in der LEISTE erscheinen und in welcher Reihenfolge.
+    // Gültige Tokens: total, today, week, month, session, agents — CSV-String oder Array.
+    // Tab-Rückwärtskompatibilität mit der älteren Option "barStat" (overall/weekly/monthly).
+    const BAR_STATS_VALID = new Set(["total", "today", "week", "month", "session", "agents"])
+    type BarStatId = "total" | "today" | "week" | "month" | "session" | "agents"
+    const BEARSTAT_CFG = (ctx.options ?? {}) as { barStats?: string | string[]; barStat?: string }
+    const sanitizeBarStats = (raw: Array<BarStatId | string | undefined>): Array<BarStatId> => {
+      const out: Array<BarStatId> = []
+      for (const t of raw) {
+        if (typeof t !== "string") continue
+        const key = t.trim().toLowerCase()
+        if (BAR_STATS_VALID.has(key) && !out.includes(key as BarStatId)) out.push(key as BarStatId)
+      }
+      return out.length > 0 ? out : ["total", "today", "session", "agents"]
+    }
+    let BAR_STATS_CFG: Array<BarStatId>
+    if (Array.isArray(BEARSTAT_CFG.barStats)) {
+      BAR_STATS_CFG = sanitizeBarStats(BEARSTAT_CFG.barStats)
+    } else if (typeof BEARSTAT_CFG.barStats === "string" && BEARSTAT_CFG.barStats.length > 0) {
+      BAR_STATS_CFG = sanitizeBarStats(BEARSTAT_CFG.barStats.split(/[,\s]+/))
+    } else if (BEARSTAT_CFG.barStat === "weekly") {
+      BAR_STATS_CFG = ["week", "today", "session", "agents"]
+    } else if (BEARSTAT_CFG.barStat === "monthly") {
+      BAR_STATS_CFG = ["month", "today", "session", "agents"]
+    } else {
+      // legacy "overall": der gewohnte 4-Zeilen-Standard
+      BAR_STATS_CFG = sanitizeBarStats(["total", "today", "session", "agents"])
+    }
 
     const [state, setState] = createSignal<{
       total: number
@@ -554,6 +575,10 @@ export default Plugin.define({
     const [modelsRect, setModelsRect] = createSignal<{ left: number; bottom: number } | undefined>(undefined)
     const [modelsTab, setModelsTab] = createSignal<ModelTabSource>("total")
     let modelsCloseTimer: number | undefined
+    const showModels = () => {
+      window.clearTimeout(modelsCloseTimer)
+      setModelsOpen(true)
+    }
     const showModelPanel = (tab: ModelTabSource, el?: HTMLElement, inline?: boolean) => {
       window.clearTimeout(modelsCloseTimer)
       setModelsTab(tab)
@@ -742,9 +767,27 @@ export default Plugin.define({
       </div>
     )
 
-    // Der Karteninhalt; von der festen Karte und vom Pill-Popup gleichermßen genutzt.
+    // Der Karteninhalt; von der festen Karte und vom Pill-Popup „benutzta".
     // inline=true (Popup): Hover über Today öffnet das CSS-verankerte Panel.
-    function CardRows(props: { inline?: boolean; firstStat?: "overall" | "weekly" | "monthly" } = {}) {
+    // stats: welche Zeilen in welcher Reihenfolge — die LEISTE nutzt die Option barStats,
+    // das Popup zeigt standardmäßig Total/Today/Session/Agents.
+    const ICON_FOR: Record<BarStatId, string> = {
+      total: ctx.icons.coins,
+      today: ctx.icons.calendar,
+      week: ctx.icons.calendar,
+      month: ctx.icons.calendar,
+      session: ctx.icons.session,
+      agents: ctx.icons.bot,
+    }
+    const LABEL_FOR: Record<BarStatId, string> = {
+      total: ctx.t("costs.total"),
+      today: ctx.t("costs.today"),
+      week: ctx.t("costs.week"),
+      month: ctx.t("costs.month"),
+      session: ctx.t("costs.session"),
+      agents: ctx.t("costs.agents"),
+    }
+    function CardRows(props: { inline?: boolean; stats?: Array<BarStatId> } = {}) {
       createEffect(() => {
         const s = state()
         const a = agentStats()
@@ -752,51 +795,51 @@ export default Plugin.define({
           `card-update[${DISPLAY_MODE}]: gesamt=${s.total < 0 ? "-1(lädt)" : s.total.toFixed(2)} heute=${s.today < 0 ? "?" : s.today.toFixed(2)} agenten=${a !== undefined ? `${a.count}($${a.cost.toFixed(2)})` : "-"}`,
         )
       })
-      const sc = () => sessionCost()
-      const ag = () => agentStats()
-      // Der erste Wert folgt "barStat": "overall" (Standard, Gesamt) / "weekly" / "monthly".
-      const first = () =>
-        props.firstStat === "weekly"
-          ? { label: ctx.t("costs.week"), amount: state().week, icon: ctx.icons.calendar }
-          : props.firstStat === "monthly"
-            ? { label: ctx.t("costs.month"), amount: state().month, icon: ctx.icons.calendar }
-            : { label: ctx.t("costs.total"), amount: state().total, icon: ctx.icons.coins }
+      const rows = () =>
+        props.stats && props.stats.length > 0
+          ? props.stats
+          : (["total", "today", "week", "month", "session", "agents"] as Array<BarStatId>)
+      const valueFor = (id: BarStatId): number => {
+        if (id === "today") return Math.max(state().today, 0)
+        if (id === "week") return Math.max(state().week, 0)
+        if (id === "month") return Math.max(state().month, 0)
+        if (id === "session") {
+          const sc = sessionCost()
+          return typeof sc === "number" ? sc : 0
+        }
+        if (id === "agents") {
+          const ag = agentStats()
+          return ag && ag.cost > 0 ? ag.cost : 0
+        }
+        return Math.max(state().total, 0)
+      }
       return (
-        <>
-          <div class="overall-costs-row">
-            <ctx.ui.Icon name={first().icon} size="small" />
-            <span class="overall-costs-lbl">{first().label}</span>
-            <span class="overall-costs-val">{money(first().amount)}</span>
-          </div>
-          <div
-            class="overall-costs-row overall-costs-row--hoverable"
-            onMouseEnter={(event) => {
-              if (props.inline) showModelPanel("today", undefined, true)
-              else showModelPanel("today", event.currentTarget as HTMLElement)
-            }}
-          >
-            <ctx.ui.Icon name={ctx.icons.calendar} size="small" />
-            <span class="overall-costs-lbl">{ctx.t("costs.today")}</span>
-            <span class="overall-costs-val">{money(state().today)}</span>
-          </div>
-          <Show when={sc() !== undefined}>
-            <div class="overall-costs-row">
-              <ctx.ui.Icon name={ctx.icons.session} size="small" />
-              <span class="overall-costs-lbl">{ctx.t("costs.session")}</span>
-              <span class="overall-costs-val">{money(sc())}</span>
-            </div>
-          </Show>
-          <Show when={ag() !== undefined && ag()!.count > 0}>
-            <div class="overall-costs-row">
-              <ctx.ui.Icon name={ctx.icons.bot} size="small" />
-              <span class="overall-costs-lbl">
-                {ctx.t("costs.agents")}
-                {ag()!.count > 1 ? ` (${ag()!.count})` : ""}
-              </span>
-              <span class="overall-costs-val">{money(ag()!.cost)}</span>
-            </div>
-          </Show>
-        </>
+        <For each={rows()}>
+          {(stat: BarStatId) => {
+            if (stat === "session" && sessionCost() === undefined) return undefined
+            if (stat === "agents" && (agentStats() === undefined || agentStats()!.count <= 0)) return undefined
+            const hoverProps =
+              stat === "today"
+                ? {
+                    class: "overall-costs-row overall-costs-row--hoverable",
+                    onMouseEnter: (event: MouseEvent) => {
+                      if (props.inline) showModelPanel("today", undefined, true)
+                      else showModelPanel("today", event.currentTarget as HTMLElement)
+                    },
+                  }
+                : { class: "overall-costs-row" }
+            return (
+              <div {...hoverProps}>
+                <ctx.ui.Icon name={ICON_FOR[stat]} size="small" />
+                <span class="overall-costs-lbl">
+                  {LABEL_FOR[stat]}
+                  {stat === "agents" && agentStats()!.count > 1 ? ` (${agentStats()!.count})` : ""}
+                </span>
+                <span class="overall-costs-val">{money(valueFor(stat))}</span>
+              </div>
+            )
+          }}
+        </For>
       )
     }
 
@@ -835,7 +878,7 @@ export default Plugin.define({
                     <div class={cardClass}>
                       <HeadRow up />
                       <CardRows
-                        firstStat={CARD_STYLE === "bar" ? (BAR_STAT === "weekly" ? "weekly" : BAR_STAT === "monthly" ? "monthly" : undefined) : undefined}
+                        stats={BAR_STATS_CFG}
                       />
                     </div>
                   </Show>
