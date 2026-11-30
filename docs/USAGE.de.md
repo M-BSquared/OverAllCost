@@ -1,7 +1,7 @@
 # OverAllCost — OpenCode-Plugin (Bar, Popup, TUI)
 
 **Author: Maximilian Böck & Leonhard Kessler (original overall-costs)**
-Plugin-ID: `mb-squared.overall-cost` — Display-Name „OverAllCost“.
+Plugin-ID: `M-BSquared.overall-cost` — Display-Name „OverAllCost“.
 Zeigt die **Gesamtkosten aller Zeiten** und **die Kosten heute** an:
 
 ```
@@ -164,8 +164,8 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
 ## Deinstallation
 
 - Gesamtes Plugin: Verzeichnis löschen, oder in `opencode.json` unter `plugins`
-  den Eintrag `"mb-squared.overall-cost"` mit `-` davor ausschalten:
-  `"-mb-squared.overall-cost"`.
+  den Eintrag `"M-BSquared.overall-cost"` mit `-` davor ausschalten:
+  `"-M-BSquared.overall-cost"`.
 - Nur die Desktop-UI: In **Einstellungen › Erweiterungen › Plugins** den
   Schalter der Zeile `overallcost` umlegen.
 
@@ -190,6 +190,6 @@ Kein npm zur Laufzeit, kein Build selbst — OpenCode transpiliert `index.ts` un
 - **Basierend auf:** dem *overall-costs* Plugin von Leonhard Kessler
   (TUI-Fußzeilen-Anzeige mit Gesamtkosten) — hier erweitert um Desktop-GUI,
   Agenten-Rubrik, Modell-Panel mit Tabs und Tokenanzeige.
-- Auftreten nach außen: Plugin-ID `mb-squared.overall-cost`,
+- Auftreten nach außen: Plugin-ID `M-BSquared.overall-cost`,
   Verzeichnis `overallcost`, Paketname `overallcost` (in `package.json`:
   `author` + `description` mit BasedOn-Hinweis).

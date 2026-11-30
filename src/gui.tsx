@@ -23,7 +23,7 @@ const NARROW_LIMIT = 1000
 
 // Diagnose-Kanal: Windows schicken Log-Zeilen an den Main-Prozess; dort landen sie in einer Datei.
 const Devlog = Ipc.define({
-  id: "mb-squared.overall-cost.devlog",
+  id: "M-BSquared.overall-cost.devlog",
   methods: { log: { input: Schema.String } },
 })
 

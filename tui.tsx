@@ -30,7 +30,7 @@ const chooseLanguage = (option?: string): string => {
 }
 
 export default Plugin.define({
-  id: "mb-squared.overall-cost.cli",
+  id: "M-BSquared.overall-cost.cli",
   async setup(context) {
     const CURRENCY_OPT = ((context.options ?? {}) as { currency?: string }).currency
     const CURRENCY =

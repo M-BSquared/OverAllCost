@@ -10,7 +10,7 @@
 
 </div>
 
-Plugin ID: `mb-squared.overall-cost` · Works with any provider/model · Prices come from OpenCode's own stats API (models.dev catalog) — no API keys, no local accounting.
+Plugin ID: `M-BSquared.overall-cost` · Works with any provider/model · Prices come from OpenCode's own stats API (models.dev catalog) — no API keys, no local accounting.
 
 | Surface | What you get |
 |---|---|
@@ -142,10 +142,10 @@ German labels — see the full option reference below.
 
 ### 4. Verify
 
-- **Terminal:** `opencode plugin list` → `mb-squared.overall-cost (local)`; then open
+- **Terminal:** `opencode plugin list` → `M-BSquared.overall-cost (local)`; then open
   `opencode` in any project — the footer shows `Total … · Today …`.
 - **Desktop:** open a session — the cost bar sits under the chat; check
-  **Settings → Extensions → Plugins** to see `mb-squared.overall-cost` active
+  **Settings → Extensions → Plugins** to see `M-BSquared.overall-cost` active
   ([desktop plugin settings](https://opencode.ai/docs/plugins/#desktop)).
 
 ### 5. Update & uninstall
@@ -184,7 +184,7 @@ npm run build:gui    # emits dist/gui-experimental.cjs
 
 [OpenCode Desktop](https://opencode.ai/desktop) watches the plugin directory and hot-reloads the bundle. During development, `npm run build:gui -- --watch` re-renders on every save. Build details: [GUI plugin bundling](https://opencode.ai/docs/build/plugins/gui/).
 
-The desktop diagnostics channel (`mb-squared.overall-cost.devlog`) writes panel lifecycle lines to a temp log — remove `main(ctx)` and `Devlog` in `src/gui.tsx` for a minimal publication.
+The desktop diagnostics channel (`M-BSquared.overall-cost.devlog`) writes panel lifecycle lines to a temp log — remove `main(ctx)` and `Devlog` in `src/gui.tsx` for a minimal publication.
 
 ## Documentation
 
