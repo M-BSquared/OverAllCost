@@ -617,10 +617,10 @@ export default Plugin.define({
         </button>
         <button
           type="button"
-          data-active={modelsTab() === "today"}
-          onClick={() => setModelsTab("today")}
+          data-active={modelsTab() === "month"}
+          onClick={() => setModelsTab("month")}
         >
-          {ctx.t("costs.today")}
+          {ctx.t("costs.month")}
         </button>
         <button
           type="button"
@@ -631,10 +631,10 @@ export default Plugin.define({
         </button>
         <button
           type="button"
-          data-active={modelsTab() === "month"}
-          onClick={() => setModelsTab("month")}
+          data-active={modelsTab() === "today"}
+          onClick={() => setModelsTab("today")}
         >
-          {ctx.t("costs.month")}
+          {ctx.t("costs.today")}
         </button>
       </div>
     )
