@@ -170,6 +170,7 @@ rm -rf ~/.config/opencode/plugins/overallcost
 | `currency` | `USD` \| `EUR` \| `GBP` \| `JPY` \| `CNY` | `USD` | Symbols/placement via native ICU formatting; unknown → USD |
 | `language` | `auto` \| `de` \| `en` \| `fr` \| `es` | `auto` | Labels: TUI reads the terminal locale; Desktop follows the app language |
 | `session` | `true` \| `false` | `false` | **TUI only:** also show a labeled `Session $…` in the footer. Off by default — OpenCode itself shows the current session cost next to the context-window / `ctrl+p` widgets |
+| `barStat` | `overall` \| `weekly` \| `monthly` | `overall` | **Desktop bar only:** which stat fills the first row of the bar — all-time total, this calendar week (Mon start) or this month. The panel tabs (Total / Today / Week / Month) are unaffected |
 
 Option changes reload the plugin live — no restart needed ([how plugin options work](https://opencode.ai/docs/plugins/)).
 

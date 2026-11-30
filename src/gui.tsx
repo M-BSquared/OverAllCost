@@ -21,6 +21,8 @@ const moneyFor = (currency: string) => {
 
 const NARROW_LIMIT = 1000
 
+type ModelTabSource = "total" | "today" | "week" | "month"
+
 // Diagnose-Kanal: Windows schicken Log-Zeilen an den Main-Prozess; dort landen sie in einer Datei.
 const Devlog = Ipc.define({
   id: "M-BSquared.overall-cost.devlog",
@@ -313,6 +315,8 @@ export default Plugin.define({
       "costs.title": "Costs",
       "costs.total": "Total",
       "costs.today": "Today",
+      "costs.week": "Week",
+      "costs.month": "Month",
       "costs.session": "Session",
       "costs.agents": "Agents",
       "costs.models.more": "more models",
@@ -324,6 +328,8 @@ export default Plugin.define({
       "costs.title": "Kosten",
       "costs.total": "Gesamt",
       "costs.today": "Heute",
+      "costs.week": "Woche",
+      "costs.month": "Monat",
       "costs.session": "Session",
       "costs.agents": "Agenten",
       "costs.models.more": "weitere Modelle",
@@ -335,6 +341,8 @@ export default Plugin.define({
       "costs.title": "Coûts",
       "costs.total": "Total",
       "costs.today": "Aujourd'hui",
+      "costs.week": "Semaine",
+      "costs.month": "Mois",
       "costs.session": "Session",
       "costs.models.more": "plus de modèles",
       "costs.models.none": "aucune utilisation enregistrée",
@@ -345,6 +353,8 @@ export default Plugin.define({
       "costs.title": "Costes",
       "costs.total": "Total",
       "costs.today": "Hoy",
+      "costs.week": "Semana",
+      "costs.month": "Mes",
       "costs.session": "Sesión",
       "costs.agents": "Agentes",
       "costs.models.more": "más modelos",
@@ -408,12 +418,24 @@ export default Plugin.define({
 
     say(`setup startet (id=${ctx.id}, display=${DISPLAY_MODE}, cardStyle=${CARD_STYLE}, currency=${CURRENCY})`)
 
+    // Legende und Verwendungsstab: "overall" (Standard, Gesamt), "weekly", "monthly".
+    const BAR_STAT_OPTS = new Set(["overall", "weekly", "monthly"])
+    const BAR_STAT_CFG = (ctx.options ?? {} as { barStat?: string }).barStat
+    const BAR_STAT =
+      typeof BAR_STAT_CFG === "string" && BAR_STAT_OPTS.has(BAR_STAT_CFG.toLowerCase())
+        ? BAR_STAT_CFG.toLowerCase()
+        : "overall"
+
     const [state, setState] = createSignal<{
       total: number
       today: number
-      models: Array<{ model?: { id?: string }; cost?: number }>
-      todayModels: Array<{ model?: { id?: string }; cost?: number }>
-    }>({ total: -1, today: -1, models: [], todayModels: [] })
+      week: number
+      month: number
+      models: Array<{ model?: { id?: string }; cost?: number; tokens?: { input?: number; output?: number } }>
+      todayModels: Array<{ model?: { id?: string }; cost?: number; tokens?: { input?: number; output?: number } }>
+      weekModels: Array<{ model?: { id?: string }; cost?: number; tokens?: { input?: number; output?: number } }>
+      monthModels: Array<{ model?: { id?: string }; cost?: number; tokens?: { input?: number; output?: number } }>
+    }>({ total: -1, today: -1, week: -1, month: -1, models: [], todayModels: [], weekModels: [], monthModels: [] })
     let firstOkLogged = false
 
     // Fenster zu schmal? Bei "auto" weicht die Karte dann auf die Pill aus.
@@ -464,16 +486,28 @@ export default Plugin.define({
       try {
         const startOfDay = new Date()
         startOfDay.setHours(0, 0, 0, 0)
-        const [all, today] = await Promise.all([
+        // Kalenderwoche: Montag 00:00 lokale Zeit
+        const startOfWeek = new Date(startOfDay)
+        startOfWeek.setDate(startOfDay.getDate() - ((startOfDay.getDay() + 6) % 7))
+        // Kalendermonat: 1. des Monats 00:00
+        const startOfMonth = new Date(startOfDay.getFullYear(), startOfDay.getMonth(), 1)
+        const [all, today, week, month] = await Promise.all([
           fetchStats(ctx.client),
           fetchStats(ctx.client, startOfDay.getTime()),
+          fetchStats(ctx.client, startOfWeek.getTime()),
+          fetchStats(ctx.client, startOfMonth.getTime()),
         ])
+        const modelsOf = (resp: unknown) =>
+          (resp as { models?: Array<{ model?: { id?: string }; cost?: number; tokens?: { input?: number; output?: number } } | undefined> })?.models ?? []
         setState({
           total: Number((all as { cost?: number })?.cost ?? 0),
           today: Number((today as { cost?: number })?.cost ?? 0),
-          models: (all as { models?: Array<{ model?: { id?: string }; cost?: number } | undefined> })?.models ?? [],
-          todayModels:
-            (today as { models?: Array<{ model?: { id?: string }; cost?: number } | undefined> })?.models ?? [],
+          week: Number((week as { cost?: number })?.cost ?? 0),
+          month: Number((month as { cost?: number })?.cost ?? 0),
+          models: modelsOf(all),
+          todayModels: modelsOf(today),
+          weekModels: modelsOf(week),
+          monthModels: modelsOf(month),
         })
         if (!firstOkLogged) {
           firstOkLogged = true
@@ -518,9 +552,9 @@ export default Plugin.define({
     // im Kartendesign als Mini-Panel, über der Leiste aufklappend, über dem Popup unterlegend.
     const [modelsOpen, setModelsOpen] = createSignal(false)
     const [modelsRect, setModelsRect] = createSignal<{ left: number; bottom: number } | undefined>(undefined)
-    const [modelsTab, setModelsTab] = createSignal<"total" | "today">("total")
+    const [modelsTab, setModelsTab] = createSignal<ModelTabSource>("total")
     let modelsCloseTimer: number | undefined
-    const showModelPanel = (tab: "total" | "today", el?: HTMLElement, inline?: boolean) => {
+    const showModelPanel = (tab: ModelTabSource, el?: HTMLElement, inline?: boolean) => {
       window.clearTimeout(modelsCloseTimer)
       setModelsTab(tab)
       if (inline) {
@@ -553,8 +587,9 @@ export default Plugin.define({
       setModelsRect(undefined)
     })
 
-    const modelRows = (source: "total" | "today"): Array<{ id: string; cost: number; input: number; output: number }> => {
-      const data = source === "today" ? state().todayModels : state().models
+    const modelRows = (source: ModelTabSource): Array<{ id: string; cost: number; input: number; output: number }> => {
+      const data =
+        source === "today" ? state().todayModels : source === "week" ? state().weekModels : source === "month" ? state().monthModels : state().models
       const rows = new Map<
         string,
         { id: string; cost: number; input: number; output: number }
@@ -576,16 +611,30 @@ export default Plugin.define({
         <button
           type="button"
           data-active={modelsTab() === "total"}
-          onClick={() => setModelsTab((t) => (t === "total" ? "today" : "total"))}
+          onClick={() => setModelsTab("total")}
         >
           {ctx.t("costs.total")}
         </button>
         <button
           type="button"
           data-active={modelsTab() === "today"}
-          onClick={() => setModelsTab((t) => (t === "today" ? "total" : "today"))}
+          onClick={() => setModelsTab("today")}
         >
           {ctx.t("costs.today")}
+        </button>
+        <button
+          type="button"
+          data-active={modelsTab() === "week"}
+          onClick={() => setModelsTab("week")}
+        >
+          {ctx.t("costs.week")}
+        </button>
+        <button
+          type="button"
+          data-active={modelsTab() === "month"}
+          onClick={() => setModelsTab("month")}
+        >
+          {ctx.t("costs.month")}
         </button>
       </div>
     )
@@ -695,7 +744,7 @@ export default Plugin.define({
 
     // Der Karteninhalt; von der festen Karte und vom Pill-Popup gleichermßen genutzt.
     // inline=true (Popup): Hover über Today öffnet das CSS-verankerte Panel.
-    function CardRows(props: { inline?: boolean } = {}) {
+    function CardRows(props: { inline?: boolean; firstStat?: "overall" | "weekly" | "monthly" } = {}) {
       createEffect(() => {
         const s = state()
         const a = agentStats()
@@ -705,12 +754,19 @@ export default Plugin.define({
       })
       const sc = () => sessionCost()
       const ag = () => agentStats()
+      // Der erste Wert folgt "barStat": "overall" (Standard, Gesamt) / "weekly" / "monthly".
+      const first = () =>
+        props.firstStat === "weekly"
+          ? { label: ctx.t("costs.week"), amount: state().week, icon: ctx.icons.calendar }
+          : props.firstStat === "monthly"
+            ? { label: ctx.t("costs.month"), amount: state().month, icon: ctx.icons.calendar }
+            : { label: ctx.t("costs.total"), amount: state().total, icon: ctx.icons.coins }
       return (
         <>
           <div class="overall-costs-row">
-            <ctx.ui.Icon name={ctx.icons.coins} size="small" />
-            <span class="overall-costs-lbl">{ctx.t("costs.total")}</span>
-            <span class="overall-costs-val">{money(state().total)}</span>
+            <ctx.ui.Icon name={first().icon} size="small" />
+            <span class="overall-costs-lbl">{first().label}</span>
+            <span class="overall-costs-val">{money(first().amount)}</span>
           </div>
           <div
             class="overall-costs-row overall-costs-row--hoverable"
@@ -778,7 +834,9 @@ export default Plugin.define({
                   >
                     <div class={cardClass}>
                       <HeadRow up />
-                      <CardRows />
+                      <CardRows
+                        firstStat={CARD_STYLE === "bar" ? (BAR_STAT === "weekly" ? "weekly" : BAR_STAT === "monthly" ? "monthly" : undefined) : undefined}
+                      />
                     </div>
                   </Show>
           <Show when={modelsRect()}>
