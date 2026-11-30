@@ -429,7 +429,11 @@ export default Plugin.define({
     const say = (message: string) => {
       if (!DEBUG) return
       try {
-        ctx.main(Devlog).log(`${new Date().toISOString()} ${message}`)
+        // RPC kann als Promise rejecten (Hot-Reload: "plugin went away") — nicht unhandled ins Netz lassen.
+        const call = ctx.main(Devlog).log(`${new Date().toISOString()} ${message}`)
+        if (call && typeof (call as { catch?: unknown }).catch === "function") {
+          (call as Promise<unknown>).catch(() => undefined)
+        }
       } catch {
         /* Devlog nicht verfügbar — egal, Diagnose ist optional */
       }
