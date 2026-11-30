@@ -93,7 +93,7 @@ opencode plugin list      # lists your plugins
 OpenCode auto-discovers plugin package directories there ([plugins docs](https://opencode.ai/docs/plugins/)):
 
 ```sh
-git clone https://github.com/mb-squared/OverAllCost.git ~/.config/opencode/plugins/overallcost
+git clone https://github.com/M-BSquared/OverAllCost.git ~/.config/opencode/plugins/overallcost
 ```
 
 No build step needed for users — `dist/gui-experimental.cjs` ships prebuilt; the server part
@@ -207,7 +207,7 @@ The desktop diagnostics channel (`mb-squared.overall-cost.devlog`) writes panel 
 ## Credits
 
 - **Leonhard Kessler** ([\@leo130-uni](https://github.com/leo130-uni)) — original [overall-costs](https://github.com/leo130-uni) plugin: the Total/Today footer idea and the OpenCode stats integration.
-- **Maximilian Böck** ([mb-squared]) — desktop bar/card/pill UI, model panel with tabs & tokens, agents row, currencies, i18n (de/en/fr/es), display modes.
+- **Maximilian Böck** ([@M-BSquared](https://github.com/M-BSquared)) — desktop bar/card/pill UI, model panel with tabs & tokens, agents row, currencies, i18n (de/en/fr/es), display modes.
 
 ## License
 
