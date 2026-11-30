@@ -1,0 +1,27 @@
+{
+  "name": "overallcost",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "OverAllCost — Total, Today, Session and Agent costs directly in the OpenCode bar, terminal footer and Desktop card. By Maximilian Böck; built on Leonhard Kessler's overall-costs plugin.",
+  "author": "Maximilian Böck & Leonhard Kessler (@leo130-uni, original overall-costs)",
+  "exports": {
+    ".": "./index.ts",
+    "./tui": "./tui.tsx",
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.6.6",
+    "@opentui/solid": ">=0.6.6",
+    "solid-js": ">=1.9.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0",
+    "vite-plugin-solid": "^2.11.0",
+    "solid-js": "^1.9.0",
+    "@opencode/plugin": "latest"
+  },
+  "scripts": {
+    "build:gui": "vite build"
+  }
+}
