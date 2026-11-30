@@ -14,55 +14,77 @@ Plugin ID: `M-BSquared.overall-cost` · Works with any provider/model · Prices 
 
 | Surface | What you get |
 |---|---|
-| **[OpenCode Desktop](https://opencode.ai/desktop)** | A cost bar under the chat (or a stacked card), a popup card from a pill, and a model breakdown with **Total / Today tabs**, per-model **tokens**, and an **Agents** row |
-| **[Terminal TUI](https://opencode.ai/docs/cli/)** | A footer strip: `Total $… · Today $… · Session $…` — localized |
+| **[OpenCode Desktop](https://opencode.ai/desktop)** | The cost bar under the chat (bar or stacked card, pill popup on narrow windows) with **Total · Week · Today · Session · Agents**, plus a model-breakdown panel with **Total / Month / Week / Today** tabs |
+| **[Terminal TUI](https://opencode.ai/docs/cli/)** | A footer strip with your rows: `Total $… · Today $…` — Week/Month/Session optional, localized |
 
 ## Preview
 
-All screenshots are real captures from a running setup (USD).
+All screenshots are real captures from a running setup (USD, right-aligned bar).
 
 <div align="center">
 
-<!-- **A fresh OpenCode Desktop view (no pending-update button, cost bar bottom-right):** -->
-
-<!-- ![Desktop home view](docs/screenshot-desktop.png) -->
-
-**The cost bar — Total · Today · Session · Agents, always under the chat:**
+**The cost bar under the chat:**
 
 ![The cost bar in OpenCode Desktop](docs/screenshot-bar.png)
 
-**Hover «Costs» → the model breakdown with token lines (Total tab):**
+**In context — the bar sits right under the composer's controls:**
+
+![Desktop in context](docs/screenshot-desktop.png)
+
+**Hover «Costs», «Total», «Week», «Month» or «Today» → the model breakdown on that tab:**
 
 ![Model breakdown panel](docs/screenshot-models.png)
 
-**The terminal — a live session with the footer strip next to OpenCode's own context & stats widgets:**
+**The terminal — the greeting home view with the footer strip next to OpenCode's own hints:**
 
 ![TUI with session](docs/screenshot-tui.png)
 
 </div>
 
 <details>
-<summary>More: pill popup, tab view and the TUI strip</summary>
+<summary>More: narrow-window pill, the Week tab and the TUI strip</summary>
 
-- **Narrow window** → `display: "auto"` collapses to a compact pill (`$718,48`); clicking it opens the same stacked table card as a popup above the composer (see `cardStyle: "table"` below).
-- **The model panel's Today tab** shows which models burned today's budget (`in`/`out` tokens included when `"tokens": true`).
-- **TUI footer strip in context**: `Total $722,81 · Today $66,97` right beside OpenCode's own `shift+tab agents · ctrl+p commands` hints.
+- **Narrow window** → `display: "auto"` collapses to a compact pill (`$728,48`); clicking it opens the
+  same stacked table card as a popup above the composer (`cardStyle: "table"` shows the stacked card
+  under the chat instead).
+- **Week row hover** — hovering the bar's Week row opens the panel directly on the **Week** tab
+  (calendar week, Monday-start); the same works for Total, Month and Today:
 
-![The model panel tab strip design](docs/tui-strip.png)
+![Week tab of the model panel](docs/screenshot-week-hover.png)
+
+- **TUI footer with rows** — `stats` picks and orders the footer rows (de/en/fr/es labels, any currency):
+
+![TUI footer strip](docs/tui-strip.png)
 
 </details>
 
 ## Features
 
-- **Total / Today / Session / Agents** rows — global stats from [OpenCode's own stats API](https://opencode.ai/docs/api/) — identical accounting to the native session cost, refreshed every 60 s and after every model call (`session.execution.succeeded`).
-- **Session row** *(Desktop card only)* — the cost of the newest main session (subagents excluded), reactive via server data. In the terminal footer it is off by default because OpenCode shows the current session cost natively; enable it with the TUI option `"session": true`.
-- **Agents row** — counts and sums the subagent sessions of the current session (found via `parentID`), shown only when agents actually ran.
-- **Model breakdown** — hovering **Costs** opens the panel (Total tab = all-time models); hovering **Today** opens it on the **Today** tab; both with tab buttons that toggle by click, separator lines, right-aligned amounts.
-- **Token lines** (optional) — `in 1.4bn · out 44.2m` per model, compact notation, aggregated over all steps.
-- **Top-N limit** — default 6 models, plus a muted `+ n more models` footer row.
-- **Currencies** — `USD` (default), `EUR`, `GBP`, `JPY`, `CNY`, formatted natively via ICU (JPY/CNY with zero decimals); unknown codes fall back to USD.
-- **Languages** — de / en / fr / es labels. Desktop follows the app language; the TUI reads the terminal locale (`auto`) or an explicit option.
-- **Display modes** — `auto` (bar on wide windows, pill popup on narrow ones), `card` (stacked table), `pill` (compact pill; clicking it opens the table card popup).
+- **Total / Week / Today / Session / Agents** — global stats from [OpenCode's own stats API](https://opencode.ai/docs/api/),
+  identical accounting to the native session cost, refreshed every 60 s and after every model call (`session.execution.succeeded`).
+- **Week & Month rows** — calendar week (Monday-start) and calendar-month totals in the bar and as panel tabs;
+  the Week/Month rows are Desktop bar features, both tabs work everywhere in the panel.
+- **Session row** — the cost of the newest main session (subagents excluded), reactive via server data.
+  In the terminal footer it stays off by default because OpenCode shows the current session cost natively - enable it with `"session": true` (TUI) or the `stats` option.
+- **Agents row** — counts and sums the subagent sessions of the current session (found via `parentID`),
+  shown only when agents actually ran.
+- **Model breakdown panel** — hovering **Costs**, **Total**, **Week**, **Month** or **Today** opens the panel on that
+  tab; the tab buttons can also be clicked; separator lines, right-aligned amounts. The panel shows the
+  top-N models by cost plus a muted `+ n more models` row.
+- **Token lines (default on)** — compact `in 1.4bn · out 44.2m` per model; `"tokens": false` trims each row to name + cost.
+- **Currencies** — `USD` (default), `EUR`, `GBP`, `JPY`, `CNY`, formatted natively via ICU (JPY/CNY zero decimals);
+  unknown codes fall back to USD. `numberLocale` restyles decimals/grouping (`"en-US"` → `$1,234.56`).
+- **Languages** — de / en / fr / es labels. Desktop follows the app language; the TUI reads the terminal
+  locale (`auto`) or an explicit `language` option - the TUI reads its options from `opencode.json` **and**
+  `cli.json` (cli wins), which also works where OpenCode currently passes no options into TUI plugins.
+- **Display modes** — `auto` (bar on wide windows, pill popup below a threshold), `card` (stacked table), `pill`.
+- **Zero rows hide themselves** — a fresh session with no agents, a week without usage or a session at `$0.00`
+  shows no row at all (whole bar hides when nothing remains); `"hideZero": false` keeps everything.
+- **Update hint** — the plugin checks GitHub for a newer release (one API call per session, cached six hours)
+  and adds an amber `⬆ Update v newer` row to the bar and the TUI footer; clicking it opens the releases page.
+  `"updateCheck": false` turns it off. Never auto-updates — it only tells you.
+- **Diagnostics off by default** — `"debug": true` re-enables the devlog (lifecycle, statistics, panel geometry),
+  so published setups stay quiet.
 
 ## Installation
 
@@ -116,14 +138,15 @@ The plugin has two loadable surfaces: the **GUI part** for OpenCode Desktop and 
       "package": "/home/<you>/.config/opencode/plugins/overallcost",
       "options": {
         "display": "auto", "cardStyle": "bar", "align": "right",
-        "models": 6, "tokens": true, "currency": "USD", "language": "auto"
+        "barStats": "total,week,today,session,agents",
+        "models": 6, "currency": "USD"
       }
     }
   ]
 }
 ```
 
-…and the TUI surface in `~/.config/opencode/cli.json` ([CLI plugin docs](https://opencode.ai/docs/cli/plugins/)):
+…and optionally the TUI surface in `~/.config/opencode/cli.json` ([CLI plugin docs](https://opencode.ai/docs/cli/plugins/)):
 
 ```json
 {
@@ -137,15 +160,16 @@ The plugin has two loadable surfaces: the **GUI part** for OpenCode Desktop and 
 }
 ```
 
-Relative option values: set `"currency": "EUR"` for euro amounts, `"language": "de"` for
-German labels — see the full option reference below. The **Week/Month rows and the
-model-breakdown panel tabs are Desktop features**; the terminal footer shows your
-configured rows (`Total`, `Today`, optional `Session`).
+Both files are read by the TUI part (`cli.json` wins), so the shared `currency` lives in
+`opencode.json` and the terminal-only knobs (`stats`, `session`, `language`) can live in `cli.json`.
+The **Desktop bar and panel options** come from `opencode.json`. Full reference below;
+option changes reload the plugin live.
 
 ### 4. Verify
 
 - **Terminal:** `opencode plugin list` → `M-BSquared.overall-cost (local)`; then open
-  `opencode` in any project — the footer shows `Total $751,16 · Today $95,32` (your rows, localized).
+  `opencode` in any project — the footer strip shows your configured rows, e.g.
+  `Total $918,61 · Today $262,77` (localized labels).
 - **Desktop:** open a session — the cost bar sits under the chat; check
   **Settings → Extensions → Plugins** to see `M-BSquared.overall-cost` active
   ([desktop plugin settings](https://opencode.ai/docs/plugins/#desktop)).
@@ -160,20 +184,102 @@ git -C ~/.config/opencode/plugins/overallcost pull
 rm -rf ~/.config/opencode/plugins/overallcost
 ```
 
+## Make it yours
+
+Every option reloads the plugin live — change, save, done. `opencode.json` allows JSONC comments.
+
+### Euro, German labels — both surfaces
+
+```jsonc
+// opencode.json → plugins[].options
+{ "currency": "EUR", "language": "de" }
+```
+
+### Permanent Month row (and any other mix)
+
+```jsonc
+{ "barStats": "total,month,week,today,session,agents" }   // volle Leiste
+{ "barStats": "total,today" }                             // Minimal-Leiste
+```
+
+Any combination and order of `total, today, week, month, session, agents` is valid.
+
+### Stacked card, left alignment, force the pill
+
+```jsonc
+{ "cardStyle": "table" }    // Zeilen untereinander
+{ "align": "left" }         // Gruppen an der linken Kante (nur Leiste)
+{ "display": "pill" }       // Kompakt-Pille + Popup auch bei breitem Fenster
+```
+
+### More models, fewer lines
+
+```jsonc
+{ "models": 10, "tokens": false }
+```
+
+### US-style decimals
+
+```jsonc
+{ "numberLocale": "en-US" }   // "$1,234.56" statt "$1.234,56"
+```
+
+### TUI: Woche & Session in der Fußzeile
+
+```jsonc
+// cli.json (wins for the TUI) — opencode.json works too
+{ "stats": "total,week,today,session" }
+```
+
+`week`/`month` cost one extra stats query per refresh and are only fetched when configured.
+
+### Collapse earlier / later to the pill
+
+```jsonc
+{ "narrowWidth": 1400 }   // unter 1400 px wird die Leiste zur Kompakt-Pille
+```
+
+### Zero rows keep the bar tidy
+
+```jsonc
+{ "hideZero": false }   // Reihen mit $0,00 anzeigen (Standard: ausblenden)
+```
+
+A tiny new install shows nothing at all — from the first paid token the bar appears on its own.
+
+### Diagnostics
+
+```jsonc
+{ "debug": true }   // Lifecycle + Panel-Log → /tmp/opencode/overall-costs-window.log
+```
+
+Include the log tail in a GitHub issue when something behaves unexpectedly.
+
 ## Options (both surfaces)
+
+Desktop options go into `opencode.json` → `plugins[].options`; the TUI part reads `opencode.json`
+plus `~/.config/opencode/cli.json` (cli wins). Default display of the bar:
+**COSTS · Total · Week · Today · Session · Agents**, right-aligned.
 
 | Option | Values | Default | Meaning |
 |---|---|---|---|
 | `display` | `auto` \| `card` \| `pill` | `auto` | Bar on wide windows, pill popup on narrow; force either with `card`/`pill` |
 | `cardStyle` | `bar` \| `table` | `bar` | Horizontal strip under the chat vs stacked card |
 | `align` | `right` \| `left` | `right` | Alignment of the bar groups (bar only) |
-| `models` | integer ≥ 1 | `6` | Max models in the breakdown (top-N by cost), plus a muted `+ n more models` row |
-| `tokens` | `true` \| `false` | `false` | Show compact `in`/`out` token lines per model |
-| `currency` | `USD` \| `EUR` \| `GBP` \| `JPY` \| `CNY` | `USD` | Symbols/placement via native ICU formatting; unknown → USD |
+| `barStats` | CSV or array of `total`, `today`, `week`, `month`, `session`, `agents` | `total, week, today, session, agents` | **Desktop bar:** which rows appear **and in which order**; invalid tokens are filtered silently |
+| `barStat` | `overall` \| `weekly` \| `monthly` | `overall` | **Desktop bar (legacy):** maps to `barStats` (`weekly` → Week first, `monthly` → Month first). `barStats` wins if both are set |
+| `models` | integer ≥ 1 | `6` | Max models in the breakdown (top-N by cost) |
+| `tokens` | `true` \| `false` | `true` | Compact `in`/`out` token line per model in the panel |
+| `currency` | `USD` \| `EUR` \| `GBP` \| `JPY` \| `CNY` | `USD` | Symbols/placement via native ICU; unknown → USD |
+| `numberLocale` | `auto` \| BCP-47 tag (e.g. `en-US`) | `auto` | Decimal/grouping of all amounts; `auto` keeps the classic `1.234,56` grouping, matching the Deutschland-EUR-Look |
 | `language` | `auto` \| `de` \| `en` \| `fr` \| `es` | `auto` | Labels: TUI reads the terminal locale; Desktop follows the app language |
-| `session` | `true` \| `false` | `false` | **TUI only:** also show a labeled `Session $…` in the footer. Off by default — OpenCode itself shows the current session cost next to the context-window / `ctrl+p` widgets |
-| `barStats` | CSV or array of `total`, `today`, `week`, `month`, `session`, `agents` | `total, week, today, session, agents` | **Desktop bar only:** which cost rows appear in the bar **and in which order**. Every tab dataset (all-time, calendar week Mon start, calendar month) is available as a row |
-| `barStat` | `overall` \| `weekly` \| `monthly` | `overall` | **Desktop bar (legacy):** the featured first row — gets mapped onto `barStats` (`overall` → `total, week, today, session, agents`; `weekly` → `week` first; `monthly` → `month` first). `barStats` wins if both are set |
+| `stats` | CSV or array of `total`, `today`, `week`, `month`, `session` | `total, today` | **TUI only:** rows and order of the footer strip. Week/Month need one extra stats call each and only get fetched when configured; `session` can also be toggled with `session` |
+| `session` | `true` \| `false` | `false` | **TUI only:** show the current session cost in the footer (OpenCode also shows it natively) |
+| `narrowWidth` | integer px | `1000` | Below this width `display: auto` collapses to the pill |
+| `hideZero` | `true` \| `false` | `true` | Rows with `$0.00` stay out of the bar (empty week, session without cost, unused **Agents**). Set `false` to always show every configured row, including zero values |
+| `updateCheck` | `true` \| `false` | `true` | Check GitHub once per session (cached 6 h) for a newer release → adds a `⬆ Update` row at the end of the bar / popup / TUI footer; clicking it opens the releases page. disable with `false` |
+| `debug` | `true` \| `false` | `false` | **Dev:** enables the `M-BSquared.overall-cost.devlog` diagnostics channel |
+| `debugShot` | `total` \| `week` \| `month` \| `today` | — | **Dev:** opens the model panel automatically 4 s after startup (anchored to the head, stays open) — handy to capture screenshots without a mouse |
 
 Option changes reload the plugin live — no restart needed ([how plugin options work](https://opencode.ai/docs/plugins/)).
 
@@ -188,7 +294,10 @@ npm run build:gui    # emits dist/gui-experimental.cjs
 
 [OpenCode Desktop](https://opencode.ai/desktop) watches the plugin directory and hot-reloads the bundle. During development, `npm run build:gui -- --watch` re-renders on every save. Build details: [GUI plugin bundling](https://opencode.ai/docs/build/plugins/gui/).
 
-The desktop diagnostics channel (`M-BSquared.overall-cost.devlog`) writes panel lifecycle lines to a temp log — remove `main(ctx)` and `Devlog` in `src/gui.tsx` for a minimal publication.
+The desktop diagnostics channel (`M-BSquared.overall-cost.devlog`) stays silent unless the
+option `"debug": true` is set (temporary log at `/tmp/opencode/overall-costs-window.log`);
+`"debugShot"` opens the model panel automatically to capture screenshots. For a slimmer
+publication you can additionally drop the `main(ctx)` block and `Devlog` in `src/gui.tsx`.
 
 ## Documentation
 

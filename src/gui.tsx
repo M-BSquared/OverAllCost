@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { ComposerPill, createKeyed, Ipc, Plugin, Slot, Style } from "@opencode/plugin/gui"
-import { For, Show, createEffect, createSignal, onCleanup } from "solid-js"
+import { For, Show, createSignal, onCleanup } from "solid-js"
 import { Portal } from "solid-js/web"
 import coinsIcon from "./icons/coins.svg?raw"
 import calendarIcon from "./icons/calendar-days.svg?raw"
@@ -9,24 +9,38 @@ import botIcon from "./icons/bot.svg?raw"
 
 const CURRENCIES = new Set(["USD", "EUR", "GBP", "JPY", "CNY"])
 // money ist symbol-vollständig (USD: „$474,65“, EUR: „474,65 €“) - JSX enthält KEIN zusätzliches „$"!
-const moneyFor = (currency: string) => {
+// Betragsformat: "auto" (Standard) behält die bewährte de-DE-Gruppierung
+// („1.234,56 $“/„$1.234,56“); eine explizite BCP-47-Kennung wie "en-US" ändern
+// Dezimal- und Gruppentrennzeichen („$1,234.56“).
+const moneyFor = (currency: string, locale?: string) => {
   if (currency === "USD") {
     return (n: number) =>
       "$" +
-      new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.max(n, 0))
+      new Intl.NumberFormat(locale ?? "de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.max(n, 0))
   }
   return (n: number) =>
-    new Intl.NumberFormat("de-DE", { style: "currency", currency }).format(Math.max(n, 0))
+    new Intl.NumberFormat(locale ?? "de-DE", { style: "currency", currency }).format(Math.max(n, 0))
 }
-
-const NARROW_LIMIT = 1000
 
 type ModelTabSource = "total" | "today" | "week" | "month"
 
-// Diagnose-Kanal: Windows schicken Log-Zeilen an den Main-Prozess; dort landen sie in einer Datei.
+// Version + Repo — bei jedem Release mit package.json synchron halten.
+const VERSION = "1.5.0"
+const RELEASE_URL = "https://github.com/M-BSquared/OverAllCost/releases/latest"
+const LATEST_API = "https://api.github.com/repos/M-BSquared/OverAllCost/releases/latest"
+const CACHE_KEY = "M-BSquared.overall-cost.update-check"
+const UPDATE_HINT = "New release available on GitHub — click to open the releases page"
+
+// Diagnose-Kanal: Window schickt Log-Zeilen an den Main-Prozess; dort landen sie in einer Datei.
 const Devlog = Ipc.define({
   id: "M-BSquared.overall-cost.devlog",
   methods: { log: { input: Schema.String } },
+})
+
+// Update-Klick: der Main-Prozess öffnet die Freigabe-Seite im Standardbrowser.
+const OpenExternal = Ipc.define({
+  id: "M-BSquared.overall-cost.open-external",
+  methods: { open: { input: Schema.String } },
 })
 
 async function fetchStats(client: unknown, from?: number) {
@@ -306,6 +320,22 @@ const css = `
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+/* Update-Reihe: dezentes Bernstein, klickbar */
+.overall-costs-row--up {
+  pointer-events: auto;
+  cursor: pointer;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.overall-costs-row--up .overall-costs-lbl {
+  color: rgb(255, 203, 107);
+}
+.overall-costs-row--up .overall-costs-val {
+  color: rgb(255, 203, 107);
+  min-width: 40px;
+}
+.overall-costs-card--popup .overall-costs-row--up {
+  order: 2;
+}
 `
 
 export default Plugin.define({
@@ -344,6 +374,7 @@ export default Plugin.define({
       "costs.week": "Semaine",
       "costs.month": "Mois",
       "costs.session": "Session",
+      "costs.agents": "Agents",
       "costs.models.more": "plus de modèles",
       "costs.models.none": "aucune utilisation enregistrée",
       "costs.summary.title": "Coûts — globaux, aujourd'hui et session courante",
@@ -364,43 +395,61 @@ export default Plugin.define({
     },
   },
   setup(ctx) {
+    // Alle Optionen an einem Ort (opencode.json → plugins[].options):
+    const OPT = (ctx.options ?? {}) as {
+      display?: string
+      cardStyle?: string
+      align?: string
+      models?: number
+      tokens?: boolean
+      currency?: string
+      barStats?: string | string[]
+      barStat?: string
+      numberLocale?: string
+      narrowWidth?: number
+      hideZero?: boolean
+      updateCheck?: boolean
+      debug?: boolean
+      debugShot?: string
+    }
+    // "debug": true schreibt Plugin-Diagnose (Lifecycle/Statistik/Panel-Geometrie)
+    // in den Devlog-Kanal. Standard AUS — die Diagnose schreibt sonst laufend
+    // temp-Log-Zeilen, die eine Veröffentlichung sauber hält.
+    const DEBUG = OPT.debug === true
+    // dev-Screenshot-Hilfe: "debugShot": "total"|"week"|"month"|"today" öffnet das
+    // Modell-Panel 4 s nach Start automatisch an der Kopfzeile und hält es offen
+    // (Verstecken unterdrückt), damit Aufnahmen ohne Maus-Hover gelingen.
+    const SHOT =
+      OPT.debugShot === "total" || OPT.debugShot === "today" || OPT.debugShot === "week" || OPT.debugShot === "month"
+        ? OPT.debugShot
+        : undefined
+    // Zeilen mit $0,00 (startende Woche, leere Session, Agenten ohne Einsatz)
+    // stehen standardmäßig weg. "hideZero": false zeigt sie trotzdem an.
+    const HIDE_ZERO = OPT.hideZero !== false
     const say = (message: string) => {
+      if (!DEBUG) return
       try {
         ctx.main(Devlog).log(`${new Date().toISOString()} ${message}`)
-      } catch (error) {
-        try {
-          setTimeout(() => {
-            try {
-              ctx.main(Devlog).log(`${new Date().toISOString()} RETRY ${message}`)
-            } catch {
-              /* endgültig ausgelassen */
-            }
-          }, 5_000)
-        } catch {
-          /* ignore */
-        }
-        void error
+      } catch {
+        /* Devlog nicht verfügbar — egal, Diagnose ist optional */
       }
     }
 
     // Anzeigewahl: "card" (immer Karte), "pill" (immer Pill) oder "auto"
     // (Karte bei breitem Fenster, Pill wenn zu schmal für den Chat). Standard: "auto".
-    const DISPLAY_MODE = ((ctx.options ?? {}) as { display?: string }).display === "card"
-      ? "card"
-      : ((ctx.options ?? {}) as { display?: string }).display === "pill"
-        ? "pill"
-        : "auto"
+    const DISPLAY_MODE = OPT.display === "card" ? "card" : OPT.display === "pill" ? "pill" : "auto"
     // Darstellung der Karte: "bar" (eine horizontale Leiste unter dem Chat, Standard)
     // oder "table" (Zeilen untereinander).
-    const CARD_STYLE = ((ctx.options ?? {}) as { cardStyle?: string }).cardStyle === "table" ? "table" : "bar"
+    const CARD_STYLE = OPT.cardStyle === "table" ? "table" : "bar"
     // Ausrichtung der Leiste: "right" (Standard, Gruppen an der rechten Kante) oder "left".
-    const ALIGN = ((ctx.options ?? {}) as { align?: string }).align === "left" ? "left" : "right"
-    // Maximale Anzahl der Modelle im Hover-Panel ("models" in opencode.json, Standard 6).
-    const MODELS_OPT = (ctx.options ?? {}) as { models?: number }
-    const MODEL_LIMIT =
-      typeof MODELS_OPT.models === "number" && MODELS_OPT.models >= 1 ? Math.floor(MODELS_OPT.models) : 6
-    // Tokens in der Modellliste anzeigen (input/output je Modell): "tokens": true — Standard false.
-    const SHOW_MODEL_TOKENS = (ctx.options ?? {} as { tokens?: boolean }).tokens === true
+    const ALIGN = OPT.align === "left" ? "left" : "right"
+    // Maximale Anzahl der Modelle im Hover-Panel (Standard 6).
+    const MODEL_LIMIT = typeof OPT.models === "number" && OPT.models >= 1 ? Math.floor(OPT.models) : 6
+    // Tokens in der Modellliste anzeigen (input/output je Modell): Standard AN,
+    // passend zur directaes-Modellpanel — Option "tokens": false macht die Einzeiler.
+    const SHOW_MODEL_TOKENS = OPT.tokens !== false
+    // Fenster zu schmal (Standard 1000 px)? Bei "auto" weicht die Karte dann auf die Pill aus.
+    const NARROW_LIMIT = typeof OPT.narrowWidth === "number" && OPT.narrowWidth >= 320 ? Math.floor(OPT.narrowWidth) : 1000
     const fmtTokCompact = (n: number): string => {
       if (n >= 1e9) return (n / 1e9).toFixed(2).replace(".", ",") + "Mrd."
       if (n >= 1e6) return (n / 1e6).toFixed(1).replace(".", ",") + "M"
@@ -409,12 +458,64 @@ export default Plugin.define({
     }
     const cardClass = `overall-costs-card${CARD_STYLE === "bar" ? ` overall-costs-card--bar${ALIGN === "right" ? " overall-costs-align-right" : ""}` : ""}`
     // Währung: "USD" (Standard) | EUR | GBP | JPY | CNY — unbekannt → USD.
-    const CURRENCY_OPT = (ctx.options ?? {} as { currency?: string }).currency
     const CURRENCY =
-      typeof CURRENCY_OPT === "string" && CURRENCIES.has(CURRENCY_OPT.toUpperCase())
-        ? CURRENCY_OPT.toUpperCase()
+      typeof OPT.currency === "string" && CURRENCIES.has(OPT.currency.toUpperCase())
+        ? OPT.currency.toUpperCase()
         : "USD"
-    const money = moneyFor(CURRENCY)
+    const LOCALE =
+      typeof OPT.numberLocale === "string" && OPT.numberLocale.trim() ? OPT.numberLocale.trim() : undefined
+    const money = moneyFor(CURRENCY, LOCALE)
+
+    // ─── Update-Check (GitHub-Release, 6 h Cache,halbwegs aufgeräumt) ───
+    const semver = (text: string): [number, number, number] | undefined => {
+      const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(text ?? "").trim())
+      return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
+    }
+    const isNewer = (a: string, b: string): boolean => {
+      const x = semver(a)
+      const y = semver(b)
+      if (!x || !y) return false
+      return x[0] !== y[0] ? x[0] > y[0] : x[1] !== y[1] ? x[1] > y[1] : x[2] > y[2]
+    }
+    const [updateAvail, setUpdateAvail] = createSignal<string | undefined>(undefined)
+    const UPDATE_OPT = OPT.updateCheck !== false
+    const checkUpdate = async (): Promise<void> => {
+      try {
+        let tag: string | undefined
+        let ts = 0
+        try {
+          const cached = JSON.parse(window.localStorage.getItem(CACHE_KEY) ?? "null") as
+            | { ts?: number; tag?: string }
+            | null
+          if (typeof cached?.ts === "number" && typeof cached.tag === "string" && Date.now() - cached.ts < 6 * 3600_000) {
+            ts = cached.ts
+            tag = cached.tag
+          }
+        } catch {
+          /* kein localStorage — direkt frisch holen */
+        }
+        if (!tag || !ts) {
+          const res = await fetch(LATEST_API, { headers: { Accept: "application/vnd.github+json" } })
+          if (!res.ok) return
+          const data = (await res.json()) as { tag_name?: string }
+          tag = typeof data?.tag_name === "string" ? data.tag_name : undefined
+          ts = Date.now()
+          try {
+            window.localStorage.setItem(CACHE_KEY, JSON.stringify({ ts, tag: tag ?? "" }))
+          } catch { /* egal */ }
+        }
+        if (tag && isNewer(tag, VERSION)) setUpdateAvail(tag)
+        say(`update-check: lokal=${VERSION} remote=${tag ?? "?"} → ${updateAvail() ?? "aktuell"}`)
+      } catch {
+        /* offline/Netz-Fehler — still */
+      }
+    }
+    if (UPDATE_OPT) void checkUpdate()
+    const openReleases = () => {
+      try {
+        ctx.main(OpenExternal).open(RELEASE_URL)
+      } catch { /* Main nicht erreichbar — egal */ }
+    }
 
     say(`setup startet (id=${ctx.id}, display=${DISPLAY_MODE}, cardStyle=${CARD_STYLE}, currency=${CURRENCY})`)
 
@@ -423,7 +524,7 @@ export default Plugin.define({
     // Tab-Rückwärtskompatibilität mit der älteren Option "barStat" (overall/weekly/monthly).
     const BAR_STATS_VALID = new Set(["total", "today", "week", "month", "session", "agents"])
     type BarStatId = "total" | "today" | "week" | "month" | "session" | "agents"
-    const BEARSTAT_CFG = (ctx.options ?? {}) as { barStats?: string | string[]; barStat?: string }
+    const DEFAULT_BAR_STATS: Array<BarStatId> = ["total", "week", "today", "session", "agents"]
     const sanitizeBarStats = (raw: Array<BarStatId | string | undefined>): Array<BarStatId> => {
       const out: Array<BarStatId> = []
       for (const t of raw) {
@@ -431,20 +532,20 @@ export default Plugin.define({
         const key = t.trim().toLowerCase()
         if (BAR_STATS_VALID.has(key) && !out.includes(key as BarStatId)) out.push(key as BarStatId)
       }
-      return out.length > 0 ? out : ["total", "today", "session", "agents"]
+      return out.length > 0 ? out : DEFAULT_BAR_STATS
     }
     let BAR_STATS_CFG: Array<BarStatId>
-    if (Array.isArray(BEARSTAT_CFG.barStats)) {
-      BAR_STATS_CFG = sanitizeBarStats(BEARSTAT_CFG.barStats)
-    } else if (typeof BEARSTAT_CFG.barStats === "string" && BEARSTAT_CFG.barStats.length > 0) {
-      BAR_STATS_CFG = sanitizeBarStats(BEARSTAT_CFG.barStats.split(/[,\s]+/))
-    } else if (BEARSTAT_CFG.barStat === "weekly") {
-      BAR_STATS_CFG = ["week", "today", "session", "agents"]
-    } else if (BEARSTAT_CFG.barStat === "monthly") {
-      BAR_STATS_CFG = ["month", "today", "session", "agents"]
+    if (Array.isArray(OPT.barStats)) {
+      BAR_STATS_CFG = sanitizeBarStats(OPT.barStats)
+    } else if (typeof OPT.barStats === "string" && OPT.barStats.length > 0) {
+      BAR_STATS_CFG = sanitizeBarStats(OPT.barStats.split(/[,\s]+/))
+    } else if (OPT.barStat === "weekly") {
+      BAR_STATS_CFG = ["week", ...DEFAULT_BAR_STATS.slice(2)]
+    } else if (OPT.barStat === "monthly") {
+      BAR_STATS_CFG = ["month", ...DEFAULT_BAR_STATS.slice(2)]
     } else {
-      // legacy "overall": der gewohnte 4-Zeilen-Standard
-      BAR_STATS_CFG = sanitizeBarStats(["total", "today", "session", "agents"])
+      // Standard (und legacy "overall"): Gesamt · Woche · Heute · Session · Agenten
+      BAR_STATS_CFG = DEFAULT_BAR_STATS
     }
 
     const [state, setState] = createSignal<{
@@ -594,12 +695,14 @@ export default Plugin.define({
         return
       }
       // links an der Elementkante ausrichten, aber nie über den rechten Fensterrand hinaus
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - 340))
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - 420))
       setModelsRect({ left, bottom: Math.max(8, window.innerHeight - r.top + 12) })
-      if (!modelsOpen()) say(`panel: öffnen (portal @r.top=${Math.round(r.top)}, tab=${tab})`)
+      if (!modelsOpen()) say(`panel: öffnen (portal @r.top=${Math.round(r.top)}, left=${Math.round(r.left)}, tab=${tab})`)
+      window.setTimeout(() => measure("open"), 250)
       setModelsOpen(true)
     }
     const hideModelsSoon = () => {
+      if (SHOT) return
       window.clearTimeout(modelsCloseTimer)
       modelsCloseTimer = window.setTimeout(() => {
         say("panel: verstecken (Nachlauf abgelaufen, Maus außerhalb)")
@@ -721,6 +824,7 @@ export default Plugin.define({
       )
     }
     const trackMouse = (event: MouseEvent) => {
+      if (SHOT) return
       if (!modelsOpen() && !modelsRect()) {
         if (hideArmed) {
           window.clearTimeout(modelsCloseTimer)
@@ -756,7 +860,7 @@ export default Plugin.define({
       >
         <ctx.ui.Icon name={ctx.icons.coins} size="small" />
         <span>{ctx.t("costs.title")}</span>
-        <Show when={props.inline && modelsOpen() && modelRows(modelsTab()).length >= 0}>
+        <Show when={props.inline && modelsOpen()}>
           <div
             class="overall-costs-models"
             onMouseEnter={() => showModels()}
@@ -787,44 +891,60 @@ export default Plugin.define({
       session: ctx.t("costs.session"),
       agents: ctx.t("costs.agents"),
     }
-    function CardRows(props: { inline?: boolean; stats?: Array<BarStatId> } = {}) {
-      createEffect(() => {
-        const s = state()
-        const a = agentStats()
-        say(
-          `card-update[${DISPLAY_MODE}]: gesamt=${s.total < 0 ? "-1(lädt)" : s.total.toFixed(2)} heute=${s.today < 0 ? "?" : s.today.toFixed(2)} agenten=${a !== undefined ? `${a.count}($${a.cost.toFixed(2)})` : "-"}`,
-        )
-      })
-      const rows = () =>
-        props.stats && props.stats.length > 0
-          ? props.stats
-          : (["total", "today", "week", "month", "session", "agents"] as Array<BarStatId>)
-      const valueFor = (id: BarStatId): number => {
-        if (id === "today") return Math.max(state().today, 0)
-        if (id === "week") return Math.max(state().week, 0)
-        if (id === "month") return Math.max(state().month, 0)
-        if (id === "session") {
-          const sc = sessionCost()
-          return typeof sc === "number" ? sc : 0
-        }
-        if (id === "agents") {
-          const ag = agentStats()
-          return ag && ag.cost > 0 ? ag.cost : 0
-        }
-        return Math.max(state().total, 0)
+    // Reichweite auf setup-Ebene: Leiste, Pille und Popup teilen sich dieselbe Logik.
+    const rowValue = (id: BarStatId): number => {
+      if (id === "total") return Math.max(state().total, 0)
+      if (id === "today") return Math.max(state().today, 0)
+      if (id === "week") return Math.max(state().week, 0)
+      if (id === "month") return Math.max(state().month, 0)
+      if (id === "session") {
+        const sc = sessionCost()
+        return typeof sc === "number" ? sc : 0
+      }
+      const ag = agentStats()
+      return ag && ag.cost > 0 ? ag.cost : 0
+    }
+    // "hideZero": Reihen mit $0,00 (leere Woche, Session ohne Kosten, Agenten
+    // ohne Einsatz) verschwinden. Standard AUSgeschaltet mitsamt der Agenten-Zeile.
+    const rowVisible = (id: BarStatId): boolean => {
+      if (!HIDE_ZERO) return true
+      if (id === "agents") {
+        const ag = agentStats()
+        return ag !== undefined && ag.count > 0 && ag.cost > 0
+      }
+      if (id === "session") return sessionCost() !== undefined
+      return rowValue(id) > 0
+    }
+    const visibleStats = (): Array<BarStatId> => BAR_STATS_CFG.filter(rowVisible)
+    const hasVisibleStats = (): boolean => visibleStats().length > 0 || updateAvail() !== undefined
+
+    function CardRows(props: { inline?: boolean; showUpdate?: boolean } = {}) {
+      const agMemo = () => agentStats()
+      // Reactive: der Filter oben in rowVisible liest die Signale selbst aus —
+      // deshalb jedes Mal aus BAR_STATS_CFG filtrieren (nicht ein vorsortiertes
+      // Array übergeben, das beim Aktualisieren der reactiven state nicht neu nachrechnet).
+      const rows = () => {
+        if (!HIDE_ZERO) return BAR_STATS_CFG
+        const ag = agMemo()
+        return BAR_STATS_CFG.filter((id) => {
+          if (id === "agents") return ag !== undefined && ag.count > 0 && ag.cost > 0
+          if (id === "session") return sessionCost() !== undefined
+          return rowValue(id) > 0
+        })
       }
       return (
-        <For each={rows()}>
-          {(stat: BarStatId) => {
-            if (stat === "session" && sessionCost() === undefined) return undefined
-            if (stat === "agents" && (agentStats() === undefined || agentStats()!.count <= 0)) return undefined
+        <>
+          <For each={rows()}>
+            {(stat: BarStatId) => {
+            // Week/Month/Total-Zeilen öffnen das Modell-Panel genau wie Today —
+            // jeweils auf dem passenden Tab (Week-Trend → Woche, usw.).
             const hoverProps =
-              stat === "today"
+              stat === "total" || stat === "today" || stat === "week" || stat === "month"
                 ? {
                     class: "overall-costs-row overall-costs-row--hoverable",
                     onMouseEnter: (event: MouseEvent) => {
-                      if (props.inline) showModelPanel("today", undefined, true)
-                      else showModelPanel("today", event.currentTarget as HTMLElement)
+                      if (props.inline) showModelPanel(stat, undefined, true)
+                      else showModelPanel(stat, event.currentTarget as HTMLElement)
                     },
                   }
                 : { class: "overall-costs-row" }
@@ -833,13 +953,24 @@ export default Plugin.define({
                 <ctx.ui.Icon name={ICON_FOR[stat]} size="small" />
                 <span class="overall-costs-lbl">
                   {LABEL_FOR[stat]}
-                  {stat === "agents" && agentStats()!.count > 1 ? ` (${agentStats()!.count})` : ""}
+                  {stat === "agents" && (agMemo()?.count ?? 0) > 1 ? ` (${agMemo()?.count})` : ""}
                 </span>
-                <span class="overall-costs-val">{money(valueFor(stat))}</span>
+                <span class="overall-costs-val">{money(rowValue(stat))}</span>
               </div>
             )
-          }}
-        </For>
+            }}
+          </For>
+          <Show when={props.showUpdate && updateAvail()}>
+            <div
+              class="overall-costs-row overall-costs-row--up"
+              title={UPDATE_HINT}
+              onClick={openReleases}
+            >
+              <span class="overall-costs-lbl overall-costs-up-lbl">⬆ Update</span>
+              <span class="overall-costs-val">{updateAvail()}</span>
+            </div>
+          </Show>
+        </>
       )
     }
 
@@ -875,12 +1006,12 @@ export default Plugin.define({
                       </div>
                     }
                   >
-                    <div class={cardClass}>
-                      <HeadRow up />
-                      <CardRows
-                        stats={BAR_STATS_CFG}
-                      />
-                    </div>
+                    <Show when={hasVisibleStats()}>
+                      <div class={cardClass}>
+                        <HeadRow up />
+                        <CardRows showUpdate />
+                      </div>
+                    </Show>
                   </Show>
           <Show when={modelsRect()}>
             <Portal>
@@ -919,6 +1050,7 @@ export default Plugin.define({
           void input
           const s = state()
           if (s.total < 0) return undefined
+          if (!hasVisibleStats()) return undefined
           return {
             icon: ctx.icons.coins,
             label: `${money(s.total)}`,
@@ -948,7 +1080,7 @@ export default Plugin.define({
                       onClick={(event: MouseEvent) => event.stopPropagation()}
                     >
                       <HeadRow side inline />
-                      <CardRows inline />
+                      <CardRows inline showUpdate />
                     </div>
                   </div>
                 </Portal>
@@ -963,7 +1095,7 @@ export default Plugin.define({
     // DOM-Messung: welche Karte liegt wo?
     const measure = (label: string) => {
       try {
-        const all = [...document.querySelectorAll(".overall-costs-card")] as HTMLElement[]
+        const all = [...document.querySelectorAll(".overall-costs-card, .overall-costs-models")] as HTMLElement[]
         const detail = all
           .map((el, i) => {
             const r = el.getBoundingClientRect()
@@ -981,13 +1113,41 @@ export default Plugin.define({
         say(`DOM[${label}]: Messung fehlerhaft: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
-    window.setTimeout(() => measure("4s"), 4_000)
-    window.setTimeout(() => measure("12s"), 12_000)
+    if (DEBUG) {
+      window.setTimeout(() => measure("4s"), 4_000)
+      window.setTimeout(() => measure("12s"), 12_000)
+      if (SHOT) {
+        window.setTimeout(() => {
+          const head = document.querySelector(".overall-costs-head")
+          if (head) showModelPanel(SHOT, head as HTMLElement)
+          else say("shot: kein Kopf-Element gefunden")
+        }, 4_000)
+      }
+    }
 
     onCleanup(() => window.removeEventListener("resize", onResize))
     return () => clearInterval(timer)
   },
   main(ctx) {
+    // Update-Öffner: immer registriert (der Update-Chip in der Leiste nutzt ihn),
+    // URL fest auf das eigene Repo beschränkt.
+    ctx.provide(OpenExternal, {
+      open: (raw: string) => {
+        try {
+          const url = String(raw ?? "")
+          if (!/^https:\/\/github\.com\/M-BSquared\/OverAllCost/.test(url)) return
+          import("node:child_process").then((cp) => {
+            const opener = process.platform === "darwin" ? "open" : "xdg-open"
+            cp.spawn(opener, [url], { detached: true, stdio: "ignore" }).unref()
+          })
+        } catch {
+          /* ignoriert */
+        }
+      },
+    })
+
+    // Ohne "debug": true keine Diagnose-Schreibvorgänge.
+    if (((ctx.options ?? {}) as { debug?: boolean }).debug !== true) return
     const EVAL_LOG = "/tmp/opencode/overall-costs-eval.log"
     const WINDOW_LOG = "/tmp/opencode/overall-costs-window.log"
 

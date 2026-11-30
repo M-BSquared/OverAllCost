@@ -1,10 +1,10 @@
 {
   "name": "overallcost",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
-  "description": "OverAllCost \u2014 Total, Today, Session and Agent costs directly in the OpenCode bar, terminal footer and Desktop card. By Maximilian B\u00f6ck; built on Leonhard Kessler's overall-costs plugin.",
-  "author": "Maximilian B\u00f6ck & Leonhard Kessler (@leo130-uni, original overall-costs)",
+  "description": "OverAllCost — Total, Today, Session and Agent costs directly in the OpenCode bar, terminal footer and Desktop card. By Maximilian Böck; built on Leonhard Kessler's overall-costs plugin.",
+  "author": "Maximilian Böck & Leonhard Kessler (@leo130-uni, original overall-costs)",
   "exports": {
     ".": "./index.ts",
     "./tui": "./tui.tsx",

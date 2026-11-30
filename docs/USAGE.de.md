@@ -110,9 +110,32 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
   - `"models": 6` (Standard) – wie viele Modelle das Hover-Panel über
     „Costs" maximal zeigt (Top-N nach Kosten). Danach erscheint eine gedämpfte
     Zeile `+ n weitere Modelle`. Der Wert ist frei (z. B. `"models": 12`).
-  - `"tokens": true` – zeigt in der Modellliste unter dem Namen die Tokens:
-    `in 1,4Mrd. · out 44,2M` (kompakt, de-De-Dezimalkomma; Standard `false`).
-    Gilt für beide Tabs; Zeilen ohne Token-Datenite bleiben einzeilig.
+  - `"tokens": true` (Standard) – zeigt in der Modellliste unter dem Namen die
+    Tokens: `in 1,4Mrd. · out 44,2M` (kompakt, de-De-Dezimalkomma).
+    `"tokens": false` macht jede Panel-Zeile einzeilig.
+  - `"barStats"` – **welche Zeilen in der Leiste stehen und in welcher Reihenfolge**
+    (Standard `total,week,today,session,agents`). CSV oder Array; gültige Tokens:
+    `total`, `today`, `week`, `month`, `session`, `agents`. Beispiele:
+    `"total,month,week,today,session,agents"` (Monat dauerhaft),
+    `"total,today"` (Mini-Leiste). Ungültige Wörter fallen still weg.
+  - `"hideZero": true` (Standard) – **Zeilen mit $0,00 verschwinden**: keine
+    Session-Ausgaben, leere Woche, ohne Agenten-Einsatz — die Reihen (auch
+    **Agenten**) werden automatisch ausgeblendet; die Leiste ganz ohne Reihen
+    zeigt sich gar nicht erst. `"hideZero": false` zeigt alles konfigurierte
+    inklusive Nullwerte.
+  - `"numberLocale"` – Zahlenformat aller Beträge: `auto` (Standard) hält die
+    bewährte de-DE-Gruppierung (`$1.234,56`); `"en-US"` macht daraus
+    `$1,234.56` (deine Währung bleibt `currency`).
+  - `"narrowWidth": 1000` – unter dieser Fensterbreite weicht `display:auto`
+    auf die Pille aus (freie Wahl, z. B. 1400).
+  - `"updateCheck": true` (Standard) – **Update-Hinweis**: die Leiste prüft
+    einmal pro Sitzung (6 h Cache) die neueste GitHub-Freigabe und hängt bei
+    einer neueren Version eine bernsteinfarbene `⬆ Update`-Reihe ans Ende
+    (Klick öffnet die Release-Seite); die TUI-Fußzeile zeigt `⬆ vX.Y.Z`.
+    `"updateCheck": false` schaltet es aus — nie wird automatisch geupdatet.
+  - `"debug": true` – schaltet die Plugin-Diagnose (Lebenszyklus, Statistik,
+    Panel-Geometrie) in `/tmp/opencode/overall-costs-window.log` wieder ein;
+    Standard ist AUS (veröffentlichte Setups bleiben still).
   - `"currency"` – **Währung der Kosten** (Standard `"USD"`): `"USD"` zeigt
     `$474,65` (wie bisher), andere Währungen werden nativ Intl-Formatiert mit
     de-DE: `"EUR"` → `474,65 €`, `"GBP"` → `£123,45`, `"JPY"`/`"CNY"` →
@@ -149,15 +172,20 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
   Session liefen und was sie kosteten (🤖 Agenten (2)  $1,20). Sie erscheint nur,
   wenn in der Session tatsächlich Agenten liefen; Subagent-Sessions werden über
   `parentID` gefunden, die Summe reaktiv aus den Serverdaten gebildet.
-- **Modell-Panel mit Tabs (Standard)**: Hover über „Costs" öffnet das Panel mit
-  dem **Total**-Tab (Modelle aller Zeiten), Hover über die **Today**-Zeile in der
-  Karte öffnet es mit dem **Today**-Tab (heute genutzte Modelle, aus der
-  Heutestatistik). In beiden Tabs: Buttons zum Umschalten, gleiche
-  Rechtsbündig-Spalte, hlines, Top-N via `models`-Option und
+- **Modell-Panel mit Tabs (Total · Month · Week · Today)**: Hover über „Costs",
+  „Total", „Month", „Week" **oder** „Today" öffnet das Panel direkt auf dem
+  passenden Tab; die Tab-Buttons lassen sich zusätzlich anklicken. Im Panel:
+  Rechtsbündig-Spalte, Trennlinien, Top-N via `models`-Option und
   „+ n weitere"-Zeile; ohne Nutzung: „noch keine Nutzung".
 
+- **TUI-Optionen** (`stats`/`session`/`language`/`currency`) kannste in
+  `cli.json` **oder** `opencode.json` setzen — gelesen werden beide,
+  `cli.json` gewinnt. OpenCode übergibt selbst (Stand v2.4.x) keine Optionen
+  an TUI-Plugins; OverAllCost liest deshalb die Dateien selbst — genau darauf
+  ist der Code ausgelegt.
 - **Sprache/Zahlenformat:** `de-DE` → `en-US` und Text `heute`/`today` anpassen
-  (in `tui.tsx` bzw. im i18n-Block `de`/`en` von `src/gui.tsx`).
+  (in `tui.tsx` bzw. im i18n-Block `de`/`en` von `src/gui.tsx`) oder besser:
+  `"language"`/`"numberLocale"`-Option nutzen, ohne Code anzufassen.
 - **Farbe (TUI):** `context.theme.text.muted` durch ein anderes Theme-Token ersetzen.
 - **Update-Intervall:** `60_000` (ms) in beiden Teilen.
 
