@@ -131,19 +131,21 @@ The plugin has two loadable surfaces: the **GUI part** for OpenCode Desktop and 
   "plugins": [
     {
       "package": "/home/<you>/.config/opencode/plugins/overallcost",
-      "options": { "currency": "USD", "language": "auto" }
+      "options": { "currency": "USD", "language": "auto", "session": false }
     }
   ]
 }
 ```
 
 Relative option values: set `"currency": "EUR"` for euro amounts, `"language": "de"` for
-German labels — see the full option reference below.
+German labels — see the full option reference below. The **Week/Month rows and the
+model-breakdown panel tabs are Desktop features**; the terminal footer shows your
+configured rows (`Total`, `Today`, optional `Session`).
 
 ### 4. Verify
 
 - **Terminal:** `opencode plugin list` → `M-BSquared.overall-cost (local)`; then open
-  `opencode` in any project — the footer shows `Total … · Today …`.
+  `opencode` in any project — the footer shows `Total $751,16 · Today $95,32` (your rows, localized).
 - **Desktop:** open a session — the cost bar sits under the chat; check
   **Settings → Extensions → Plugins** to see `M-BSquared.overall-cost` active
   ([desktop plugin settings](https://opencode.ai/docs/plugins/#desktop)).
@@ -170,7 +172,8 @@ rm -rf ~/.config/opencode/plugins/overallcost
 | `currency` | `USD` \| `EUR` \| `GBP` \| `JPY` \| `CNY` | `USD` | Symbols/placement via native ICU formatting; unknown → USD |
 | `language` | `auto` \| `de` \| `en` \| `fr` \| `es` | `auto` | Labels: TUI reads the terminal locale; Desktop follows the app language |
 | `session` | `true` \| `false` | `false` | **TUI only:** also show a labeled `Session $…` in the footer. Off by default — OpenCode itself shows the current session cost next to the context-window / `ctrl+p` widgets |
-| `barStat` | `overall` \| `weekly` \| `monthly` | `overall` | **Desktop bar only:** which stat fills the first row of the bar — all-time total, this calendar week (Mon start) or this month. The panel tabs (Total / Today / Week / Month) are unaffected |
+| `barStats` | CSV or array of `total`, `today`, `week`, `month`, `session`, `agents` | `total, week, today, session, agents` | **Desktop bar only:** which cost rows appear in the bar **and in which order**. Every tab dataset (all-time, calendar week Mon start, calendar month) is available as a row |
+| `barStat` | `overall` \| `weekly` \| `monthly` | `overall` | **Desktop bar (legacy):** the featured first row — gets mapped onto `barStats` (`overall` → `total, week, today, session, agents`; `weekly` → `week` first; `monthly` → `month` first). `barStats` wins if both are set |
 
 Option changes reload the plugin live — no restart needed ([how plugin options work](https://opencode.ai/docs/plugins/)).
 
