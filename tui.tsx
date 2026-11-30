@@ -95,7 +95,10 @@ export default Plugin.define({
       }
     }
 
-    await refresh()
+    // Don't await: the first stats call takes >5s on large DBs and stalled plugin
+    // setup in v2.4.x (feedback from @leo130-uni). Fire-and-forget: the footer
+    // renders immediately with $0.00 and fills in as soon as stats arrive.
+    void refresh()
     const timer = setInterval(refresh, 60_000)
     const stopEvents = context.data.on("session.execution.succeeded", refresh)
 
