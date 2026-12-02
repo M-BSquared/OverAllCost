@@ -1473,6 +1473,14 @@ export default Plugin.define({
         finish("idle")
         openReleases()
       }
+      // Watchdog: sollte der Main-Aufruf still bleiben (Netz/Inventory),
+      // löst sich die Zeile nach 45 s frei und bietet die Release-Seite.
+      window.setTimeout(() => {
+        if (selfUpdate() === "running") {
+          setSelfUpdate("idle")
+          openReleases()
+        }
+      }, 45_000)
     }
 
 const openReleases = () => {
@@ -2133,7 +2141,7 @@ const openReleases = () => {
 
           )
 
-// Anteil in Prozent — einmalig mit der numberLocale-Formatierung
+    // Anteil in Prozent — einmalig mit der numberLocale-Formatierung
 
     // (Standard de-DE: „99,3 %", en-US: „99.3 %") — für Legende und Hover.
 
