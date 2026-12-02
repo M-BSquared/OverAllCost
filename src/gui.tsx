@@ -3359,7 +3359,6 @@ const openReleases = () => {
 
             class="overall-costs-row overall-costs-stats"
 
-            title={ctx.t("costs.chart.open")}
 
             aria-label={ctx.t("costs.chart.open")}
 
@@ -3989,7 +3988,6 @@ const openReleases = () => {
 
             class="overall-costs-chartbtn"
 
-            title={ctx.t("costs.chart.open")}
 
             aria-label={ctx.t("costs.chart.open")}
 
@@ -4239,7 +4237,6 @@ const openReleases = () => {
 
                     class="overall-costs-chartbtn"
 
-                    title={ctx.t("costs.chart.open")}
 
                     aria-label={ctx.t("costs.chart.open")}
 
