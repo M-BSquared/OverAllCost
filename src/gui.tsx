@@ -6,6 +6,7 @@ import coinsIcon from "./icons/coins.svg?raw"
 import calendarIcon from "./icons/calendar-days.svg?raw"
 import sessionIcon from "./icons/message-square-text.svg?raw"
 import botIcon from "./icons/bot.svg?raw"
+import chartIcon from "./icons/chart-column.svg?raw"
 
 const CURRENCIES = new Set(["USD", "EUR", "GBP", "JPY", "CNY"])
 // money ist symbol-vollständig (USD: „$474,65“, EUR: „474,65 €“) - JSX enthält KEIN zusätzliches „$"!
@@ -25,7 +26,7 @@ const moneyFor = (currency: string, locale?: string) => {
 type ModelTabSource = "total" | "today" | "week" | "month"
 
 // Version + Repo — bei jedem Release mit package.json synchron halten.
-const VERSION = "1.5.0"
+const VERSION = "1.6.0"
 const RELEASE_URL = "https://github.com/M-BSquared/OverAllCost/releases/latest"
 const LATEST_API = "https://api.github.com/repos/M-BSquared/OverAllCost/releases/latest"
 const CACHE_KEY = "M-BSquared.overall-cost.update-check"
@@ -43,14 +44,19 @@ const OpenExternal = Ipc.define({
   methods: { open: { input: Schema.String } },
 })
 
-async function fetchStats(client: unknown, from?: number) {
+async function fetchStats(client: unknown, from?: number, to?: number, tools?: "none") {
   const c = client as {
     session?: { stats?: (i?: unknown) => Promise<unknown> }
     experimental?: { session?: { stats?: (i?: unknown) => Promise<unknown> } }
   }
   const call = c.session?.stats ?? c.experimental?.session?.stats
   if (typeof call !== "function") throw new Error("session stats API not available")
-  return call.call(c, from === undefined ? undefined : { from })
+  // Nur belegte Felder senden — niemals undefined als Query-Parameter.
+  const input: Record<string, unknown> = {}
+  if (from !== undefined) input.from = from
+  if (to !== undefined) input.to = to
+  if (tools !== undefined) input.tools = tools
+  return call.call(c, Object.keys(input).length > 0 ? input : undefined)
 }
 
 const css = `
@@ -336,10 +342,144 @@ const css = `
 .overall-costs-card--popup .overall-costs-row--up {
   order: 2;
 }
+/* ── Verlaufs-Graph: Chart-Button in der Zeile + Chart-Panel ──
+    Das Panel nutzt die Modelle-Panel-Klassen mit (.overall-costs-models)
+    und ergänzt hier nur die Graph-spezifischen Teile — gleiche Optik. */
+.overall-costs-chartbtn {
+  appearance: none;
+  background: transparent;
+  border: none;
+  margin: 0;
+  padding: 2px 3px;
+  display: inline-flex;
+  align-items: center;
+  color: rgba(240, 240, 244, 0.4);
+  border-radius: 4px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.overall-costs-chartbtn:hover {
+  color: rgba(240, 240, 244, 0.9);
+}
+.overall-costs-chartbtn[data-active="true"] {
+  color: rgba(240, 240, 244, 0.95);
+  background: rgba(255, 255, 255, 0.12);
+}
+.overall-costs-chartbtn svg {
+  display: block;
+}
+/* Statistik-Zeile UNTER der Modell-Liste (nicht in den Tabs): übernimmt die
+   Panel-Zeilen-Optik samt Trennlinie, klickbar über die volle Breite.
+   Hover zeigt die Graph-Card als Peek, Klick pinnt sie (data-active). */
+.overall-costs-models .overall-costs-stats {
+  appearance: none;
+  background: transparent;
+  border: none;
+  width: 100%;
+  margin: 0;
+  padding: 7px 0 5px;
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  color: rgba(240, 240, 244, 0.72);
+  cursor: pointer;
+}
+.overall-costs-models .overall-costs-stats:hover,
+.overall-costs-models .overall-costs-stats[data-active="true"] {
+  color: rgba(240, 240, 244, 0.95);
+}
+.overall-costs-models .overall-costs-stats[data-active="true"] {
+  background: rgba(255, 255, 255, 0.05);
+}
+.overall-costs-chart {
+  min-width: 260px;
+  /* Feste Breite pro Periode (inline gesetzt) — border-box macht die
+     Breitangabe unabhängig vom box-sizing der App exakt: SVG + Padding
+     + Rahmen. Die Card verformt sich durch Textinhalte nie mehr. */
+  box-sizing: border-box;
+}
+/* Ensemble-Verhalten: während der Gnadenfrist (Maus außerhalb der Cards)
+   blenden die Cards weich aus; die Rückkehr holt sie weich zurück. */
+.overall-costs-models {
+  transition: opacity 180ms ease;
+}
+.overall-costs-models[data-fading="true"] {
+  opacity: 0;
+}
+.overall-costs-chart-plot {
+  padding: 8px 0 0;
+}
+.overall-costs-chart svg {
+  display: block;
+}
+.overall-costs-chart text {
+  font-variant-numeric: tabular-nums;
+}
+/* Info-Zeile unter der Legende: EINE ruhige Zeile — „Summe … · n Schritte"
+   bzw. beim Hover Zeitraum · Betrag · Schritte · Top-Modell (Anteil). Die
+   Card hat eine feste Breite, langer Text läuft in Ellipsis, die Card
+   verformt sich nie. */
+.overall-costs-chart-info {
+  padding: 6px 0 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 10px;
+  line-height: 14px;
+  color: rgba(240, 240, 244, 0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+/* Modell-Legende unter dem Graphen: IMMER genau eine Zeile (nowrap, Entries
+   schrumpfen gleichmäßig mit Ellipsis) — lange Modellnamen können die
+   Card-Höhe/das Layout nie mehr verschieben. Vollname + Anteil im Tooltip;
+   mehr als 3 benannte Einträge → «+n»-Chip mit Sammel-Tooltip. */
+.overall-costs-chart-models {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow: hidden;
+  gap: 3px 10px;
+  height: 19px;
+  padding: 6px 0 0;
+  font-size: 10px;
+  line-height: 13px;
+  color: rgba(240, 240, 244, 0.72);
+  min-width: 0;
+}
+.overall-costs-chart-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+.overall-costs-chart-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.overall-costs-chart-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overall-costs-chart-share {
+  color: rgba(240, 240, 244, 0.5);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.overall-costs-chart-more {
+  flex: none;
+  color: rgba(240, 240, 244, 0.45);
+  line-height: 13px;
+}
 `
 
 export default Plugin.define({
-  icons: { coins: coinsIcon, calendar: calendarIcon, session: sessionIcon, bot: botIcon },
+  icons: { coins: coinsIcon, calendar: calendarIcon, session: sessionIcon, bot: botIcon, chart: chartIcon },
   i18n: {
     en: {
       "costs.title": "Costs",
@@ -353,6 +493,11 @@ export default Plugin.define({
       "costs.models.none": "no usage recorded",
       "costs.summary.title": "Costs — global, today and current session",
       "costs.loading": "loading…",
+      "costs.chart.open": "Show history",
+      "costs.chart.toggle": "Stats",
+      "costs.chart.sum": "Sum",
+      "costs.chart.steps": "Steps",
+      "costs.chart.unavailable": "History not available",
     },
     de: {
       "costs.title": "Kosten",
@@ -366,6 +511,11 @@ export default Plugin.define({
       "costs.models.none": "noch keine Nutzung",
       "costs.summary.title": "Kosten — gesamt, heute und aktuelle Session",
       "costs.loading": "lädt…",
+      "costs.chart.open": "Verlauf anzeigen",
+      "costs.chart.toggle": "Statistik",
+      "costs.chart.sum": "Summe",
+      "costs.chart.steps": "Schritte",
+      "costs.chart.unavailable": "Verlauf nicht verfügbar",
     },
     fr: {
       "costs.title": "Coûts",
@@ -379,6 +529,11 @@ export default Plugin.define({
       "costs.models.none": "aucune utilisation enregistrée",
       "costs.summary.title": "Coûts — globaux, aujourd'hui et session courante",
       "costs.loading": "chargement…",
+      "costs.chart.open": "Voir l'historique",
+      "costs.chart.toggle": "Stats",
+      "costs.chart.sum": "Somme",
+      "costs.chart.steps": "Étapes",
+      "costs.chart.unavailable": "Historique indisponible",
     },
     es: {
       "costs.title": "Costes",
@@ -392,6 +547,11 @@ export default Plugin.define({
       "costs.models.none": "sin uso registrado",
       "costs.summary.title": "Costes — global, hoy y sesión actual",
       "costs.loading": "cargando…",
+      "costs.chart.open": "Ver historial",
+      "costs.chart.toggle": "Estadísticas",
+      "costs.chart.sum": "Suma",
+      "costs.chart.steps": "Pasos",
+      "costs.chart.unavailable": "Historial no disponible",
     },
   },
   setup(ctx) {
@@ -409,6 +569,7 @@ export default Plugin.define({
       narrowWidth?: number
       hideZero?: boolean
       updateCheck?: boolean
+      chart?: boolean | string
       debug?: boolean
       debugShot?: string
     }
@@ -454,6 +615,16 @@ export default Plugin.define({
     const SHOW_MODEL_TOKENS = OPT.tokens !== false
     // Fenster zu schmal (Standard 1000 px)? Bei "auto" weicht die Karte dann auf die Pill aus.
     const NARROW_LIMIT = typeof OPT.narrowWidth === "number" && OPT.narrowWidth >= 320 ? Math.floor(OPT.narrowWidth) : 1000
+    // Verlaufs-Graph: "panel" (Standard) = KEIN Button in der Bar — beim
+    // Hover über Heute/Woche/Monat öffnet das Modelle-Panel, und DORT sitzt
+    // rechts in der Tab-Leiste der Statistik-Button (Icon + Schrift). Hover
+    // darauf zeigt die Graph-Card als Peek LINKS neben dem Modelle-Panel,
+    // Klick pinnt sie; Escape/Klick außerhalb/erneuter Klick schließen.
+    // "buttons" = dauerhafte Chart-Buttons in den Zeilen; "header" = EIN
+    // Button am Kosten-Kopf; false = aus.
+    const CHART_MODE: "panel" | "buttons" | "header" | "off" =
+      OPT.chart === false ? "off" : OPT.chart === "buttons" ? "buttons" : OPT.chart === "header" ? "header" : "panel"
+    const CHART_ROW_BUTTONS = CHART_MODE === "buttons"
     const fmtTokCompact = (n: number): string => {
       if (n >= 1e9) return (n / 1e9).toFixed(2).replace(".", ",") + "Mrd."
       if (n >= 1e6) return (n / 1e6).toFixed(1).replace(".", ",") + "M"
@@ -569,6 +740,7 @@ export default Plugin.define({
     const onResize = () => {
       setNarrow(window.innerWidth < NARROW_LIMIT)
       setModelsRect(undefined)
+      hideChart()
     }
     window.addEventListener("resize", onResize)
 
@@ -658,6 +830,7 @@ export default Plugin.define({
     })()
     const timer = setInterval(() => {
       void load()
+      refreshChartNow()
     }, 60_000)
 
     createKeyed(
@@ -667,6 +840,7 @@ export default Plugin.define({
           ? onCleanup(
               data.on("session.execution.succeeded", () => {
                 void load()
+                refreshChartNow()
               }),
             )
           : undefined,
@@ -674,18 +848,30 @@ export default Plugin.define({
 
     ctx.add(Style, css)
 
+    // Ensemble-Körnung: 450 ms Gnadenfrist, während der Frist blendet der
+    // Fade bereits aus (~180 ms) — zurück in der Fläche kehrt er ein.
+    const PANEL_GRACE_MS = 450
     // "Costs"-Kopf mit Model-Hover: global aggregiert (Modellname + Kosten),
     // im Kartendesign als Mini-Panel, über der Leiste aufklappend, über dem Popup unterlegend.
     const [modelsOpen, setModelsOpen] = createSignal(false)
     const [modelsRect, setModelsRect] = createSignal<{ left: number; bottom: number } | undefined>(undefined)
     const [modelsTab, setModelsTab] = createSignal<ModelTabSource>("total")
+    // Verlassen-Körnung für das GANZE Ensemble (Leiste + Panels): sobald die
+    // Maus die Fläche verlässt, zählt eine Gnadenfrist — während der Frist
+    // starten die Cards weich auszublenden; zurück in der Fläche blending
+    // sie wieder ein und die Frist entfällt.
     let modelsCloseTimer: number | undefined
-    const showModels = () => {
+    const [hideArmed, setHideArmed] = createSignal(false)
+    const disarmHide = () => {
       window.clearTimeout(modelsCloseTimer)
+      if (hideArmed()) setHideArmed(false)
+    }
+    const showModels = () => {
+      disarmHide()
       setModelsOpen(true)
     }
     const showModelPanel = (tab: ModelTabSource, el?: HTMLElement, inline?: boolean) => {
-      window.clearTimeout(modelsCloseTimer)
+      disarmHide()
       setModelsTab(tab)
       if (inline) {
         if (!modelsOpen()) say(`panel: öffnen (inline, tab=${tab})`)
@@ -705,19 +891,474 @@ export default Plugin.define({
       window.setTimeout(() => measure("open"), 250)
       setModelsOpen(true)
     }
-    const hideModelsSoon = () => {
+    const armHideSoon = () => {
       if (SHOT) return
-      window.clearTimeout(modelsCloseTimer)
+      disarmHide()
+      setHideArmed(true)
       modelsCloseTimer = window.setTimeout(() => {
         say("panel: verstecken (Nachlauf abgelaufen, Maus außerhalb)")
+        disarmHide()
         setModelsOpen(false)
         setModelsRect(undefined)
-      }, 600)
+        if (chartOpen()) hideChart()
+      }, PANEL_GRACE_MS)
     }
     onCleanup(() => {
+      disarmHide()
       window.clearTimeout(modelsCloseTimer)
       setModelsRect(undefined)
     })
+
+    // ─── Verlaufs-Graph (Heute · Woche · Monat) ───
+    // Klick auf den Chart-Button in der Zeile öffnet ein Panel im Stil des
+    // Modelle-Panels: Balken = Kosten pro Bucket, gestrichelte Linie = Aktivität
+    // (Steps = Assistant-Antworten). Daten werden NUR beim Öffnen geholt —
+    // ein stats-Call pro Bucket mit from/to-Fenster (tools:"none", spart die
+    // Tool-Abfragen). Abgeschlossene Buckets bleiben für die Session gecacht,
+    // der laufende 60 s; Woche und Monat teilen ihre Tages-Buckets.
+    type ChartPeriod = "today" | "week" | "month"
+    type ChartBucketDef = { from: number; to: number; label: string; info: string; future: boolean }
+    type ChartModelPart = { name: string; cost: number }
+    type ChartRow = { label: string; info: string; cost: number; steps: number; parts: Array<ChartModelPart> }
+    type ChartLegendItem = { name: string; color: string; cost: number; share: string }
+    type ChartLegend = { items: Array<ChartLegendItem>; other?: { cost: number; share: string } }
+    const [chartOpen, setChartOpen] = createSignal(false)
+    const [chartPeriod, setChartPeriod] = createSignal<ChartPeriod>("today")
+    // flushBottom/anchorLeft: Y-Kante der Anker-Unterkante und X-Kante der
+    // Anker-Vorderseite (Modelle-Panel/Card). Der ResizeObserver nutzt sie,
+    // um nach dem Rendern mit der ECHTEN Card-Größe pixelgenau zu
+    // positionieren (vertikal bündig, horizontal mit CHART_GAP Abstand).
+    const [chartRect, setChartRect] = createSignal<
+      { left: number; top: number | null; bottom: number | null; flushBottom?: number; anchorLeft?: number } | undefined
+    >(undefined)
+    // Der Graph folgt demselben Ensemble-Verhalten wie das Modelle-Panel:
+    // offen, solange die Maus über einer der Cards ist; 450 ms nach dem
+    // Verlassen schließt er gemeinsam mit dem Panel (kein Pinning mehr).
+    const [chartLoading, setChartLoading] = createSignal(false)
+    const [chartFailed, setChartFailed] = createSignal(false)
+    const [chartRows, setChartRows] = createSignal<Array<ChartRow>>([])
+    const [chartHover, setChartHover] = createSignal(-1)
+    // Modell-Farbkarte: gestapelte Balken färben die Kosten je Modell.
+    // Palette passend zum dunklen Design (Bernstein = Plugin-Akzent an 1),
+    // alles jenseits der Liste fällt in „weitere"-Grau.
+    const CHART_COLORS = [
+      "rgb(255, 203, 107)",
+      "rgb(130, 170, 255)",
+      "rgb(183, 148, 244)",
+      "rgb(110, 197, 141)",
+      "rgb(240, 133, 120)",
+      "rgb(96, 200, 220)",
+    ]
+    const CHART_COLOR_OTHER = "rgba(240, 240, 244, 0.28)"
+    const CHART_OTHER_NAME = "__other__"
+    const [chartLegend, setChartLegend] = createSignal<ChartLegend>({ items: [] })
+    const chartSum = () => chartRows().reduce((sum, row) => sum + row.cost, 0)
+    const chartStepsSum = () => chartRows().reduce((sum, row) => sum + row.steps, 0)
+    // Anteil in Prozent de-locale („99,3 %") — für Legende und Hover-Zeile.
+    const chartSharePct = (cost: number, total: number): string =>
+      total <= 0 ? "0 %" : `${String(Math.round((cost / total) * 1000) / 10).replace(".", ",")} %`
+    const truncName = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+
+    // Bucket-Grenzen in LOKALER Zeit (DST-sicher über Date-Konstruktion):
+    // Heute = die letzten 12 Stunden (rollierend, Stunde für Stunde — kann
+    // über Mitternacht zurückreichen), Woche = Mo–So, Monat = 1.–letzter Tag.
+    const chartBucketDefs = (period: ChartPeriod): Array<ChartBucketDef> => {
+      const now = Date.now()
+      const start = new Date()
+      start.setHours(0, 0, 0, 0)
+      const y = start.getFullYear()
+      const m = start.getMonth()
+      const d = start.getDate()
+      if (period === "today") {
+        const nowD = new Date()
+        const fmtTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" })
+        const fmtDayTime = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
+        return Array.from({ length: 12 }, (_, k) => {
+          const hs = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), nowD.getHours() - 11 + k)
+          const from = hs.getTime()
+          const to = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate(), nowD.getHours() - 11 + k + 1).getTime()
+          // Buckets von gestern bekommen den Wochentag vor die Uhrzeit.
+          const info =
+            hs.toDateString() === nowD.toDateString()
+              ? `${fmtTime.format(from)}–${fmtTime.format(to)}`
+              : `${fmtDayTime.format(from)}–${fmtTime.format(to)}`
+          return { from, to, label: String(hs.getHours()), info, future: from >= now }
+        })
+      }
+      if (period === "week") {
+        const monday = new Date(y, m, d - ((start.getDay() + 6) % 7))
+        const my = monday.getFullYear()
+        const mm = monday.getMonth()
+        const md = monday.getDate()
+        const fmtLabel = new Intl.DateTimeFormat(undefined, { weekday: "short" })
+        const fmtInfo = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" })
+        return Array.from({ length: 7 }, (_, i) => {
+          const from = new Date(my, mm, md + i).getTime()
+          const to = new Date(my, mm, md + i + 1).getTime()
+          return { from, to, label: fmtLabel.format(from), info: fmtInfo.format(from), future: from >= now }
+        })
+      }
+      const last = new Date(y, m + 1, 0).getDate()
+      const fmtInfo = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" })
+      return Array.from({ length: last }, (_, i) => {
+        const from = new Date(y, m, 1 + i).getTime()
+        const to = new Date(y, m, 2 + i).getTime()
+        return { from, to, label: String(1 + i), info: fmtInfo.format(from), future: from >= now }
+      })
+    }
+
+    // Fenster-Modus: ein stats-Call pro Bucket (from+to). Vergangene Buckets
+    // ändern sich nie → Session-Cache (Infinity); der laufende Bucket läuft
+    // nach 60 s ab bzw. wird bei force (Öffnen/Live-Refresh) sofort neu geholt.
+    // Jede Antwort liefert zudem die Modell-Kosten DES Fensters — für die
+    // farbige Stapelung wird sie hier je Modell aggregiert.
+    const aggregateModels = (raw: unknown): Array<ChartModelPart> => {
+      const out = new Map<string, number>()
+      for (const m of (Array.isArray(raw) ? raw : []) as Array<{ model?: { id?: string } | undefined; cost?: number | undefined } | undefined>) {
+        const name = m?.model?.id
+        if (!name || typeof m?.cost !== "number") continue
+        out.set(name, (out.get(name) ?? 0) + Math.max(m.cost, 0))
+      }
+      return [...out].map(([name, cost]) => ({ name, cost })).sort((a, b) => b.cost - a.cost)
+    }
+    const bucketCache = new Map<number, { cost: number; steps: number; models: Array<ChartModelPart>; expires: number }>()
+    const loadBucket = async (from: number, to: number, useTools: boolean, force = false) => {
+      const hit = bucketCache.get(from)
+      // force umgeht nur endliche (laufende) Einträge — abgeschlossene Buckets
+      // bleiben immer im Cache, ein Live-Refresh kostet also genau 1 Abfrage.
+      if (hit && hit.expires > Date.now() && !(force && hit.expires !== Number.POSITIVE_INFINITY)) return hit
+      try {
+        const res = (await fetchStats(ctx.client, from, to, useTools ? "none" : undefined)) as {
+          cost?: number
+          steps?: number
+          models?: unknown
+        }
+        const out = {
+          cost: Number(res?.cost ?? 0),
+          steps: Number(res?.steps ?? 0),
+          models: aggregateModels(res?.models),
+          expires: to <= Date.now() ? Number.POSITIVE_INFINITY : Date.now() + 60_000,
+        }
+        bucketCache.set(from, out)
+        return out
+      } catch {
+        return undefined
+      }
+    }
+    // Fallback für Server OHNE to-Fenster: kumulative Abfragen (nur from,
+    // wie der normale Refresh), Buckets als Differenz benachbarter Werte.
+    const cumCache = new Map<number, { cost: number; steps: number; models: Array<ChartModelPart>; expires: number }>()
+    const loadCum = async (from: number, force = false) => {
+      const hit = cumCache.get(from)
+      if (hit && hit.expires > Date.now() && !force) return hit
+      try {
+        const res = (await fetchStats(ctx.client, from)) as { cost?: number; steps?: number; models?: unknown }
+        const out = {
+          cost: Number(res?.cost ?? 0),
+          steps: Number(res?.steps ?? 0),
+          models: aggregateModels(res?.models),
+          expires: Date.now() + 60_000,
+        }
+        cumCache.set(from, out)
+        return out
+      } catch {
+        return undefined
+      }
+    }
+    // Fähigkeiten-Probe (einmal pro Session): honoriert der Server from/to-Fenster?
+    // range.from/range.to kommen als Epoch-Millis zurück — nur bei exakter
+    // Übereinstimmung wurde das Fenster gezogen, sonst kumulativer Fallback.
+    let chartWindowMode: "window" | "window-notools" | "cum" | undefined
+    const probeWindowSupport = async (): Promise<"window" | "window-notools" | "cum"> => {
+      if (chartWindowMode) return chartWindowMode
+      const to = Date.now() - 1
+      const from = to - 1
+      for (const useTools of [true, false]) {
+        try {
+          const res = (await fetchStats(ctx.client, from, to, useTools ? "none" : undefined)) as {
+            range?: { from?: number; to?: number }
+          }
+          if (Number(res?.range?.from) === from && Number(res?.range?.to) === to) {
+            chartWindowMode = useTools ? "window" : "window-notools"
+            say(`chart: Fenster-Modus aktiv (${chartWindowMode})`)
+            return chartWindowMode
+          }
+        } catch {
+          /* nächste Stufe probieren */
+        }
+      }
+      chartWindowMode = "cum"
+      say("chart: to-Fenster nicht unterstützt — kumulativer Fallback")
+      return chartWindowMode
+    }
+    // Kleiner ThreadPool, damit 31 Monats-Abfragen den Server nicht fluten.
+    const mapPool = async <T, R>(items: Array<T>, limit: number, fn: (item: T) => Promise<R>): Promise<Array<R>> => {
+      const out = new Array<R>(items.length)
+      let next = 0
+      const worker = async () => {
+        for (;;) {
+          const i = next
+          if (i >= items.length) return
+          next += 1
+          out[i] = await fn(items[i])
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(Math.max(limit, 1), items.length) }, worker))
+      return out
+    }
+    let chartReq = 0
+    let lastChartRefresh = 0
+    const loadPeriod = async (period: ChartPeriod, force = false): Promise<void> => {
+      const req = ++chartReq
+      lastChartRefresh = Date.now()
+      setChartLoading(true)
+      setChartFailed(false)
+      try {
+        const defs = chartBucketDefs(period)
+        // Zeitgeordnete Buckets: die aktiven (nicht-zukünftigen) sind ein Präfix.
+        const active = defs.filter((def) => !def.future)
+        if (active.length === 0) {
+          if (req === chartReq) {
+            setChartRows(defs.map((def) => ({ label: def.label, info: def.info, cost: 0, steps: 0, parts: [] })))
+            setChartLegend({ items: [] })
+          }
+          return
+        }
+        const mode = await probeWindowSupport()
+        const results = await mapPool(
+          active,
+          6,
+          (def) => (mode === "cum" ? loadCum(def.from, force) : loadBucket(def.from, def.to, mode === "window", force)),
+        )
+        if (req !== chartReq) return
+        if (results.every((r) => r === undefined)) {
+          setChartFailed(true)
+          setChartLegend({ items: [] })
+          say(`chart(${period}): stats nicht abrufbar`)
+          return
+        }
+        // Rohe Reihen mit Modell-Verteilung je Bucket (cum → Differenz).
+        type Draft = { label: string; info: string; cost: number; steps: number; models: Array<ChartModelPart> }
+        const diffModels = (cur?: Array<ChartModelPart>, next?: Array<ChartModelPart>): Array<ChartModelPart> => {
+          const out = new Map<string, number>()
+          for (const m of cur ?? []) out.set(m.name, m.cost)
+          for (const m of next ?? []) out.set(m.name, (out.get(m.name) ?? 0) - m.cost)
+          return [...out].map(([name, cost]) => ({ name, cost: Math.max(cost, 0) })).sort((a, b) => b.cost - a.cost)
+        }
+        const drafts: Array<Draft> = defs.map((def, i) => {
+          if (i >= active.length) return { label: def.label, info: def.info, cost: 0, steps: 0, models: [] }
+          const cur = results[i]
+          if (mode === "cum") {
+            // bucket_i = cum_i − cum_{i+1}; der letzte aktive Bucket endet
+            // "jetzt", sein cum-Wert IST der Bucket.
+            const next = i + 1 < active.length ? results[i + 1] : undefined
+            return {
+              label: def.label,
+              info: def.info,
+              cost: Math.max((cur?.cost ?? 0) - (next?.cost ?? 0), 0),
+              steps: Math.max((cur?.steps ?? 0) - (next?.steps ?? 0), 0),
+              models: diffModels(cur?.models, next?.models),
+            }
+          }
+          return {
+            label: def.label,
+            info: def.info,
+            cost: cur?.cost ?? 0,
+            steps: cur?.steps ?? 0,
+            models: cur?.models ?? [],
+          }
+        })
+        if (req !== chartReq) return
+        // Legende: Kosten je Modell über ALLE Buckets aggregieren, Top-N
+        // farbig, der Rest als „weitere". Anteile in % der Periodensumme.
+        const totals = new Map<string, number>()
+        let totalCost = 0
+        for (const draft of drafts) {
+          for (const m of draft.models) totals.set(m.name, (totals.get(m.name) ?? 0) + m.cost)
+          totalCost += draft.cost
+        }
+        const ranked = [...totals].filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1])
+        const items: Array<ChartLegendItem> = ranked
+          .slice(0, CHART_COLORS.length)
+          .map(([name, c], idx) => ({ name, color: CHART_COLORS[idx], cost: c, share: chartSharePct(c, totalCost) }))
+        const otherCost = ranked.slice(CHART_COLORS.length).reduce((sum, [, c]) => sum + c, 0)
+        const legend: ChartLegend = {
+          items,
+          other: otherCost > 0 ? { cost: otherCost, share: chartSharePct(otherCost, totalCost) } : undefined,
+        }
+        // Balken-Segmente in Legenden-Reihenfolge stapeln, Rest als „weitere"-
+        // Grausegment ans obere Ende (nur Segmente mit echten Kosten).
+        const inLegend = new Set(items.map((it) => it.name))
+        const rows: Array<ChartRow> = drafts.map((draft) => {
+          const by = new Map(draft.models.map((m) => [m.name, m.cost]))
+          const parts: Array<ChartModelPart> = items
+            .map((it) => ({ name: it.name, cost: Math.max(by.get(it.name) ?? 0, 0) }))
+            .filter((p) => p.cost > 1e-9)
+          const rest = draft.models.reduce((sum, m) => sum + (inLegend.has(m.name) ? 0 : m.cost), 0)
+          if (rest > 1e-9) parts.push({ name: CHART_OTHER_NAME, cost: rest })
+          return { label: draft.label, info: draft.info, cost: draft.cost, steps: draft.steps, parts }
+        })
+        if (req !== chartReq) return
+        setChartRows(rows)
+        setChartLegend(legend)
+        say(
+          `chart(${period}): ${active.length}/${defs.length} Buckets (${mode}), Summe=${rows.reduce((s, r) => s + r.cost, 0).toFixed(2)}, Modelle=${items.length}${legend.other ? "+weitere" : ""}`,
+        )
+      } catch (error) {
+        if (req === chartReq) {
+          setChartFailed(true)
+          setChartLegend({ items: [] })
+        }
+        say(`chart(${period}) FEHLER: ${error instanceof Error ? error.message : String(error)}`)
+      } finally {
+        if (req === chartReq) setChartLoading(false)
+      }
+    }
+    // Just-in-time: ein OFFENER Graph bleibt aktuell — nach jedem beendeten
+    // Modellaufruf (gedrosselt auf 3 s, fängt Subagent-Bursts) und im selben
+    // 60-s-Takt wie die Karte selbst. force frischt nur den laufenden Bucket
+    // auf, abgeschlossene kommen aus dem Cache → 1 Abfrage pro Refresh.
+    const refreshChartNow = () => {
+      if (!chartOpen()) return
+      if (Date.now() - lastChartRefresh < 3_000) return
+      void loadPeriod(chartPeriod(), true)
+    }
+
+    // Panel-Steuerung. Der Graph ist die «zweite Card LINKS neben der schon
+    // offenen»: Anker der Wahl ist das offene Modelle-Panel — Hover auf die
+    // Statistik-Zeile öffnet ihn (Peek), Klick schaltet auf/zu. Beide Cards
+    // folgen demselben Ensemble-Regel: offen, solange die Maus über einer
+    // der Cards ist, 450 ms nach dem Verlassen gemeinsam weg.
+    // Exakte Card-Breite je Periode: SVG-Breite (slot × Balkenanzahl) plus
+    // 24 Padding + 2 Rahmen — box:border-box, damit die Angabe inklusive
+    // allem stimmt und der Textinhalt die Card NIE verformt. Heute = 12
+    // Stunden, Woche = 7 Tage, Monat = Kalendertage des Monats.
+    const chartNominalCount = (period: ChartPeriod): number => {
+      if (period === "week") return 7
+      if (period === "today") return 12
+      const start = new Date()
+      start.setHours(0, 0, 0, 0)
+      return new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
+    }
+    const chartSlot = (n: number): number => (n <= 7 ? 44 : n <= 12 ? 28 : 12)
+    const chartCardWidth = (n: number): number => chartSlot(n) * n + 26
+    // Gewünschter Spalt zwischen Graph-Card und Anker (Modelle-Panel/Card) —
+    // die Erst-Position rechnet mit der Schätzbreite, fixChartAnchor stellt
+    // hinterher mit der real gemessenen Breite exakt auf diesen Spalt.
+    const CHART_GAP = 4
+    // Bauhöhe der Graph-Card (Tabs + Graph + Legende + Info-Zeile) als
+    // Faustregel für die Erst-Positionierung; die Pixel-exakte Bündigkeit
+    // korrigiert der ResizeObserver nach dem Rendern mit der echten Höhe
+    // (fixChartAnchor).
+    const CHART_HEIGHT_EST = 208
+    const modelsPanelEl = (): HTMLElement | null =>
+      document.querySelector(".overall-costs-models:not(.overall-costs-chart)") as HTMLElement | null
+    const chartAnchor = (period: ChartPeriod, el?: HTMLElement): boolean => {
+      // 1) Anker der Wahl: das offene Modelle-Panel — Graph LINKS daneben,
+      //    bündig mit der Panel-Oberkante (reicht die Höhe) bzw. mit der
+      //    Panel-Unterkante (kurzes Panel → gemeinsame Basislinie).
+      const pr = modelsPanelEl()?.getBoundingClientRect()
+      if (pr) {
+        const left = Math.max(8, pr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP)
+        if (pr.bottom - pr.top >= CHART_HEIGHT_EST) {
+          setChartRect({ left, top: pr.top, bottom: null, flushBottom: pr.bottom, anchorLeft: pr.left })
+        } else {
+          setChartRect({ left, top: null, bottom: window.innerHeight - pr.bottom, flushBottom: pr.bottom, anchorLeft: pr.left })
+        }
+        return true
+      }
+      // 2) Ohne offenes Panel: an der Card — Leiste unten links knapp darüber
+      //    (volle Breite), sonst links neben der Karte.
+      const card = el?.closest?.(".overall-costs-card") as HTMLElement | null
+      const cr = (card ?? el)?.getBoundingClientRect()
+      if (!cr) return false
+      if (card?.classList.contains("overall-costs-card--bar")) {
+        setChartRect({ left: 10, top: null, bottom: Math.max(8, window.innerHeight - cr.top + 8) })
+      } else if (cr.bottom - cr.top >= CHART_HEIGHT_EST) {
+        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP), top: cr.top, bottom: null, flushBottom: cr.bottom, anchorLeft: cr.left })
+      } else {
+        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP), top: null, bottom: window.innerHeight - cr.bottom, flushBottom: cr.bottom, anchorLeft: cr.left })
+      }
+      return true
+    }
+    // Pixel-Feinschliff: die Card-Breite ist pro Periode FIX (chartCardWidth,
+    // border-box exakt) — der horizontale Spalt wird nur nachjustiert
+    // (z. B. nach Perioden-Wechsel des offenen Graphen). Der Observer misst
+    // weiterhin die echte HÖHE und kippt bei Höhen-Überlauf der Anker-
+    // Unterkante auf UNTEN bündig — ohne Schätztoleranz.
+    let chartObserver: ResizeObserver | undefined
+    const fixChartAnchor = () => {
+      const rect = chartRect()
+      if (!rect) return
+      let { left, top, bottom } = rect
+      if (rect.anchorLeft !== undefined) {
+        left = Math.max(8, rect.anchorLeft - chartCardWidth(chartNominalCount(chartPeriod())) - CHART_GAP)
+      }
+      if (top !== null && rect.flushBottom !== undefined) {
+        const card = document.querySelector(".overall-costs-chart") as HTMLElement | null
+        if (card) {
+          const h = card.getBoundingClientRect().height
+          if (top + h > rect.flushBottom + 1) {
+            top = null
+            bottom = window.innerHeight - rect.flushBottom
+          }
+        }
+      }
+      if (left !== rect.left || top !== rect.top || bottom !== rect.bottom) {
+        setChartRect({ ...rect, left, top, bottom })
+      }
+    }
+    const openChart = (period: ChartPeriod, el?: HTMLElement) => {
+      setChartPeriod(period)
+      if (!chartAnchor(period, el)) {
+        say("chart: öffnen ohne Anker — verweigert")
+        return
+      }
+      disarmHide()
+      setChartHover(-1)
+      setChartOpen(true)
+      say(`chart: öffnen (${period})`)
+      void loadPeriod(period, true)
+      // Re-Ankerung während die Card offen ist: Observer feuert nur bei
+      // Größenänderung — hier sofort mit der echten Größe nachjustieren.
+      queueMicrotask(fixChartAnchor)
+    }
+    const hideChart = () => {
+      setChartOpen(false)
+      setChartRect(undefined)
+      setChartHover(-1)
+      chartObserver?.disconnect()
+    }
+    // Statistik-Zeile im Modelle-Panel: Periode = dessen aktiver Tab
+    // (Total fällt auf die zuletzt gewählte Graph-Periode zurück).
+    // Klick = auf/zu-Schalter (kein Pinning — das Ensemble schließt bei
+    // Maus-out); Hover öffnet, das Öffnen hebt die Körnung auf.
+    const periodFromModelsTab = (): ChartPeriod => {
+      const tab = modelsTab()
+      return tab === "week" || tab === "month" || tab === "today" ? tab : chartPeriod()
+    }
+    const peekChart = () => {
+      if (chartOpen()) return
+      openChart(periodFromModelsTab())
+    }
+    const toggleStatsChart = () => {
+      if (chartOpen()) hideChart()
+      else openChart(periodFromModelsTab())
+    }
+    // Zeilen-/Kopf-Varianten ("buttons"/"header"): Klick als auf/zu-Schalter.
+    const toggleChart = (period: ChartPeriod, el?: HTMLElement) => {
+      if (chartOpen() && chartPeriod() === period) hideChart()
+      else openChart(period, el)
+    }
+    const toggleHeadChart = (el: HTMLElement) => {
+      if (chartOpen()) hideChart()
+      else openChart(chartPeriod(), el)
+    }
+    const switchChartPeriod = (period: ChartPeriod) => {
+      if (period === chartPeriod()) return
+      setChartPeriod(period)
+      void loadPeriod(period, true)
+    }
 
     const modelRows = (source: ModelTabSource): Array<{ id: string; cost: number; input: number; output: number }> => {
       const data =
@@ -809,14 +1450,261 @@ export default Plugin.define({
       <>
         <ModelPanelTabs />
         <ModelPanelList />
+        {/* Statistik-Zeile UNTER der Modell-Liste (Standard-Modus): öffnet
+            die Analytics-Card links neben diesem Panel — Hover zeigt (peek),
+            Klick hält (pin). Liegt am Panel-Ende wie eine gewöhnliche Zeile. */}
+        <Show when={CHART_MODE === "panel"}>
+          <button
+            type="button"
+            class="overall-costs-row overall-costs-stats"
+            title={ctx.t("costs.chart.open")}
+            aria-label={ctx.t("costs.chart.open")}
+            data-active={chartOpen()}
+            onMouseEnter={() => peekChart()}
+            onClick={() => toggleStatsChart()}
+          >
+            <ctx.ui.Icon name={ctx.icons.chart} size="small" />
+            <span class="overall-costs-lbl">{ctx.t("costs.chart.toggle")}</span>
+          </button>
+        </Show>
+      </>
+    )
+
+    // ─── Verlaufs-Graph: Panel-Inhalt (Tabs · SVG · Info-Zeile) ───
+    const ChartTabs = () => (
+      <div class="overall-costs-models-tabs">
+        <button type="button" data-active={chartPeriod() === "today"} onClick={() => switchChartPeriod("today")}>
+          {ctx.t("costs.today")}
+        </button>
+        <button type="button" data-active={chartPeriod() === "week"} onClick={() => switchChartPeriod("week")}>
+          {ctx.t("costs.week")}
+        </button>
+        <button type="button" data-active={chartPeriod() === "month"} onClick={() => switchChartPeriod("month")}>
+          {ctx.t("costs.month")}
+        </button>
+      </div>
+    )
+
+    // Der Graph selbst: pures SVG im Panel-Design — Balken = Kosten pro
+    // Bucket, gestrichelte Linie mit Punkten = Aktivität (Steps). Die rows
+    // kommen als Prop über ein keyed Show (frische Geometrie pro Datensatz),
+    // chartHover() wird INLINE in den JSX-Ausdrücken gelesen (Solid-Komponenten
+    // laufen nur einmal — Captures wären sonst einfrierend). Der hovered
+    // Bucket erscheint unten in der Info-Zeile.
+    const ChartSvg = (props: { rows: Array<ChartRow> }) => {
+      const rows = props.rows
+      const n = rows.length
+      if (n === 0) return <></>
+      // Woche (7) und 12h-Fenster (12) bekommen breite Balken mit voller
+      // Stundenbeschriftung; der Monat bleibt kompakt (Tag pro Balken).
+      const slot = chartSlot(n)
+      const barW = Math.max(4, slot - (n <= 7 ? 10 : n <= 12 ? 6 : 5))
+      const TOP = 12
+      const CH = 82
+      const BASE = TOP + CH
+      const W = slot * n
+      const H = BASE + 16
+      const maxCost = Math.max(...rows.map((row) => row.cost), 0)
+      const maxSteps = Math.max(...rows.map((row) => row.steps), 0)
+      return (
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+          <Show when={maxCost > 0}>
+            <text x="1" y="8" font-size="8.5" fill="rgba(240,240,244,0.42)">
+              {money(maxCost)}
+            </text>
+          </Show>
+          <line x1="0" x2={W} y1={BASE + 0.5} y2={BASE + 0.5} stroke="rgba(255,255,255,0.14)" />
+          <For each={rows}>
+            {(row, i) => {
+              const barH = maxCost > 0 && row.cost > 0 ? Math.max((row.cost / maxCost) * CH, 2) : 0
+              // Segmente in Legenden-Reihenfolge von UNTEN stapeln (größtes
+              // Modell unten); fehlen Teile, fällt der Balken auf Grau zurück.
+              // Das oberste Segment bekommt die Rundung, die restlichen sind
+              // kantig — gestapelte Flächen bleiben nahtlos.
+              const partsList = row.parts.length > 0 ? row.parts : [{ name: CHART_OTHER_NAME, cost: row.cost }]
+              const total = row.cost > 0 ? row.cost : 1
+              const colors = new Map(chartLegend().items.map((it) => [it.name, it.color]))
+              const colorOf = (name: string): string =>
+                name === CHART_OTHER_NAME ? CHART_COLOR_OTHER : (colors.get(name) ?? CHART_COLOR_OTHER)
+              const segs: Array<{ name: string; color: string; y: number; h: number }> = []
+              {
+                let acc = 0
+                for (let k = 0; k < partsList.length; k++) {
+                  const hSeg = k === partsList.length - 1 ? Math.max(barH - acc, 0) : (partsList[k].cost / total) * barH
+                  segs.push({ name: partsList[k].name, color: colorOf(partsList[k].name), y: BASE - acc - hSeg, h: hSeg })
+                  acc += hSeg
+                }
+              }
+              return (
+                <>
+                  <For each={segs}>
+                    {(seg, k) => (
+                      <rect
+                        x={i() * slot + (slot - barW) / 2}
+                        y={seg.y}
+                        width={barW}
+                        height={Math.max(seg.h, 1)}
+                        rx={k() === segs.length - 1 ? (n <= 12 ? 2.5 : 1) : 0}
+                        fill={seg.color}
+                        opacity={chartHover() === i() ? 1 : 0.85}
+                      />
+                    )}
+                  </For>
+                  <text
+                    x={i() * slot + slot / 2}
+                    y={BASE + 12}
+                    text-anchor="middle"
+                    font-size={n <= 12 ? "9.5" : "8.5"}
+                    fill={chartHover() === i() ? "rgba(240,240,244,0.95)" : "rgba(240,240,244,0.5)"}
+                  >
+                    {row.label}
+                  </text>
+                </>
+              )
+            }}
+          </For>
+          <Show when={maxSteps > 0}>
+            <polyline
+              fill="none"
+              stroke="rgba(240,240,244,0.5)"
+              stroke-width="1.5"
+              stroke-dasharray="3 3"
+              points={rows
+                .map((row, i) => `${i * slot + slot / 2},${BASE - 3 - (row.steps / maxSteps) * (CH - 8)}`)
+                .join(" ")}
+            />
+            <For each={rows}>
+              {(row, i) => (
+                <circle
+                  cx={i() * slot + slot / 2}
+                  cy={BASE - 3 - (row.steps / maxSteps) * (CH - 8)}
+                  r="1.7"
+                  fill="rgba(240,240,244,0.6)"
+                />
+              )}
+            </For>
+          </Show>
+          <For each={rows}>
+            {(_, i) => (
+              <rect
+                x={i() * slot}
+                y="0"
+                width={slot}
+                height={H}
+                fill="transparent"
+                onMouseEnter={() => setChartHover(i())}
+                onMouseLeave={() => setChartHover(-1)}
+              />
+            )}
+          </For>
+        </svg>
+      )
+    }
+
+    // Legende: EINE feste Zeile (niemals Umbrechen), max. 3 benannte Modelle
+    // mit gedämpften Namen (Ellipsis, Vollname im Tooltip) — ausgeblendete
+    // erscheinen als «+n»-Chip mit Tooltip über alle Farben und Kosten. Die
+    // Zeile ist dauerhaft reserviert: die Card-Höhe ändert sich dadurch nie.
+    const CHART_LEGEND_MAX = 3
+    const ChartLegend = () => {
+      const omitted = () => chartLegend().items.slice(CHART_LEGEND_MAX)
+      const omittedTitle = () =>
+        omitted()
+          .map((it) => `${it.name} · ${money(it.cost)} · ${it.share}`)
+          .join("\n")
+      return (
+        <div class="overall-costs-chart-models">
+          <For each={chartLegend().items.slice(0, CHART_LEGEND_MAX)}>
+            {(item) => (
+              <span class="overall-costs-chart-model" title={`${item.name} · ${money(item.cost)} · ${item.share}`}>
+                <span class="overall-costs-chart-dot" style={{ background: item.color }} />
+                <span class="overall-costs-chart-name">{item.name}</span>
+                <span class="overall-costs-chart-share">{item.share}</span>
+              </span>
+            )}
+          </For>
+          <Show when={chartLegend().other} keyed>
+            {(other) => (
+              <span class="overall-costs-chart-model" title={`${ctx.t("costs.models.more")} · ${money(other.cost)} · ${other.share}`}>
+                <span class="overall-costs-chart-dot" style={{ background: CHART_COLOR_OTHER }} />
+                <span class="overall-costs-chart-name">{ctx.t("costs.models.more")}</span>
+                <span class="overall-costs-chart-share">{other.share}</span>
+              </span>
+            )}
+          </Show>
+          <Show when={omitted().length > 0}>
+            <span class="overall-costs-chart-more" title={omittedTitle()}>
+              +{omitted().length}
+            </span>
+          </Show>
+        </div>
+      )
+    }
+
+    const ChartInfo = () => {
+      // Signale INNERHALB der reaktiven Ausdrücke lesen (kein Einfrieren).
+      const detail = () => {
+        // „lädt…" nur beim ERSTEN Laden — Live-Refreshs im Hintergrund
+        // aktualisieren still, ohne die Info-Zeile flackern zu lassen.
+        if (chartLoading() && chartRows().length === 0) return ctx.t("costs.loading")
+        const hoverIdx = chartHover()
+        const row = hoverIdx >= 0 ? chartRows()[hoverIdx] : undefined
+        if (row) {
+          // meistgenutztes Modell des Buckets hinten anreihen (Platz bleibt
+          // via text-overflow; „weitere“-Grau wird nicht als Modell genannt).
+          const top = [...row.parts].sort((a, b) => b.cost - a.cost)[0]
+          const name = top && top.name !== CHART_OTHER_NAME ? `${truncName(top.name, 22)} ${chartSharePct(top.cost, row.cost)}` : ""
+          const note = name ? ` · ${name}` : ""
+          return `${row.info} · ${money(row.cost)} · ${row.steps} ${ctx.t("costs.chart.steps")}${note}`
+        }
+        const stepsNote = chartStepsSum() > 0 ? ` · ${chartStepsSum()} ${ctx.t("costs.chart.steps")}` : ""
+        return `${ctx.t("costs.chart.sum")} ${money(chartSum())}${stepsNote}`
+      }
+      return <div class="overall-costs-chart-info">{detail()}</div>
+    }
+
+    const ChartBody = () => (
+      <>
+        <ChartTabs />
+        <Show
+          when={!chartFailed()}
+          fallback={
+            <div class="overall-costs-row overall-costs-models-none">
+              <span class="overall-costs-lbl">{ctx.t("costs.chart.unavailable")}</span>
+            </div>
+          }
+        >
+          {/* Fester Rahmen aus Plot + Legende + Info-Zeile in ALLEN Zuständen
+              (lädt…/leer/Daten) — die Card-Höhe springt beim Nachladen der
+              Daten nicht mehr, die Legende ist dauerhaft eine Zeile. */}
+          <div class="overall-costs-chart-plot">
+            <Show
+              when={chartRows().length === 0 || (chartSum() === 0 && chartStepsSum() === 0)}
+              fallback={
+                <Show when={chartRows()} keyed>
+                  {(rows) => <ChartSvg rows={rows} />}
+                </Show>
+              }
+            >
+              <div class="overall-costs-row overall-costs-models-none">
+                <span class="overall-costs-lbl">
+                  {chartRows().length === 0 ? ctx.t("costs.loading") : ctx.t("costs.models.none")}
+                </span>
+              </div>
+            </Show>
+          </div>
+          <ChartLegend />
+          <ChartInfo />
+        </Show>
       </>
     )
 
     // inline=true: Panel als Kind im Popup. sonst: Panel per Portal über dem Element.
 
     // Deterministisches Geometrie-Tracking: die Maus bleibt in der Union ALLER
-    // Karten- und Panel-Rechtecke (um 12px geweitet); nur draußen startet die Nachlauf.
-    let hideArmed = false
+    // Karten- und Panel-Rechtecke (um 12px geweitet); nur draußen zählt die
+    // Gnadenfrist — während der Frist blenden die Cards weich aus (Fade), die
+    // Rückkehr in die Fläche hebt sie wieder auf.
     const pointerInCostsDomain = (x: number, y: number): boolean => {
       const M = 12
       const rects: DOMRect[] = []
@@ -829,26 +1717,20 @@ export default Plugin.define({
     }
     const trackMouse = (event: MouseEvent) => {
       if (SHOT) return
-      if (!modelsOpen() && !modelsRect()) {
-        if (hideArmed) {
-          window.clearTimeout(modelsCloseTimer)
-          hideArmed = false
-        }
+      if (!modelsOpen() && !modelsRect() && !chartOpen()) {
+        disarmHide()
         return
       }
       if (pointerInCostsDomain(event.clientX, event.clientY)) {
-        if (hideArmed) {
-          window.clearTimeout(modelsCloseTimer)
-          hideArmed = false
-        }
+        disarmHide()
         return
       }
-      if (!hideArmed) hideModelsSoon()
+      if (!hideArmed()) armHideSoon()
     }
     document.addEventListener("mousemove", trackMouse)
     onCleanup(() => {
       document.removeEventListener("mousemove", trackMouse)
-      hideArmed = false
+      disarmHide()
     })
     const HeadRow = (props: { up?: boolean; side?: boolean; inline?: boolean }) => (
       <div
@@ -864,9 +1746,25 @@ export default Plugin.define({
       >
         <ctx.ui.Icon name={ctx.icons.coins} size="small" />
         <span>{ctx.t("costs.title")}</span>
+        <Show when={CHART_MODE === "header"}>
+          <button
+            type="button"
+            class="overall-costs-chartbtn"
+            title={ctx.t("costs.chart.open")}
+            aria-label={ctx.t("costs.chart.open")}
+            data-active={chartOpen()}
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation()
+              toggleHeadChart(event.currentTarget as HTMLElement)
+            }}
+          >
+            <ctx.ui.Icon name={ctx.icons.chart} size="small" />
+          </button>
+        </Show>
         <Show when={props.inline && modelsOpen()}>
           <div
             class="overall-costs-models"
+            data-fading={hideArmed() ? "true" : undefined}
             onMouseEnter={() => showModels()}
           >
             <ModelPanelBody />
@@ -952,6 +1850,7 @@ export default Plugin.define({
                     },
                   }
                 : { class: "overall-costs-row" }
+            const chartable = stat === "today" || stat === "week" || stat === "month"
             return (
               <div {...hoverProps}>
                 <ctx.ui.Icon name={ICON_FOR[stat]} size="small" />
@@ -960,6 +1859,21 @@ export default Plugin.define({
                   {stat === "agents" && (agMemo()?.count ?? 0) > 1 ? ` (${agMemo()?.count})` : ""}
                 </span>
                 <span class="overall-costs-val">{money(rowValue(stat))}</span>
+                <Show when={CHART_ROW_BUTTONS && chartable}>
+                  <button
+                    type="button"
+                    class="overall-costs-chartbtn"
+                    title={ctx.t("costs.chart.open")}
+                    aria-label={ctx.t("costs.chart.open")}
+                    data-active={chartOpen() && chartPeriod() === stat}
+                    onClick={(event: MouseEvent) => {
+                      event.stopPropagation()
+                      toggleChart(stat as ChartPeriod, event.currentTarget as HTMLElement)
+                    }}
+                  >
+                    <ctx.ui.Icon name={ctx.icons.chart} size="small" />
+                  </button>
+                </Show>
               </div>
             )
             }}
@@ -983,11 +1897,27 @@ export default Plugin.define({
     // Frame, der zentriert). Klick neben die Karte oder Escape schließt sie.
     const [popupOpen, setPopupOpen] = createSignal(false)
     const onPopupKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPopupOpen(false)
+      if (event.key !== "Escape") return
+      // Erst den Verlaufs-Graph schließen, dann erst das Popup.
+      if (chartOpen()) {
+        hideChart()
+        return
+      }
+      setPopupOpen(false)
     }
     document.addEventListener("keydown", onPopupKey, true)
+    // Klick außerhalb von Karte/Panels schließt den (klick-gesteuerten) Graphen.
+    const onDocMouseDown = (event: MouseEvent) => {
+      if (!chartOpen()) return
+      const target = event.target as Element | null
+      if (target && typeof target.closest === "function" && target.closest(".overall-costs-card, .overall-costs-models")) return
+      hideChart()
+    }
+    document.addEventListener("mousedown", onDocMouseDown)
     onCleanup(() => {
       document.removeEventListener("keydown", onPopupKey, true)
+      document.removeEventListener("mousedown", onDocMouseDown)
+      hideChart()
       setPopupOpen(false)
     })
 
@@ -1021,6 +1951,7 @@ export default Plugin.define({
             <Portal>
               <div
                 class="overall-costs-models"
+                data-fading={hideArmed() ? "true" : undefined}
                 style={{
                   position: "fixed",
                   left: `${modelsRect()!.left}px`,
@@ -1034,6 +1965,36 @@ export default Plugin.define({
                 }}
               >
                 <ModelPanelBody />
+              </div>
+            </Portal>
+          </Show>
+          <Show when={chartOpen() && chartRect()}>
+            <Portal>
+              <div
+                class="overall-costs-models overall-costs-chart"
+                data-fading={hideArmed() ? "true" : undefined}
+                style={{
+                  position: "fixed",
+                  left: `${chartRect()!.left}px`,
+                  // Feste Breite je Periode — der Info-/Legendentext kann die
+                  // Card nie verbreitern, sie verschiebt sich dadurch nicht.
+                  width: `${chartCardWidth(chartNominalCount(chartPeriod()))}px`,
+                  top: chartRect()!.top === null ? "auto" : `${chartRect()!.top}px`,
+                  bottom: chartRect()!.bottom === null ? "auto" : `${chartRect()!.bottom}px`,
+                  right: "auto",
+                }}
+                ref={(el: HTMLElement) => {
+                  // Höhen-Übergänge („lädt…" → fertiger Graph) beobachten und
+                  // die Kanten-Bündigkeit mit der echten Höhe nachziehen.
+                  chartObserver?.disconnect()
+                  if (!chartObserver && typeof ResizeObserver !== "undefined") {
+                    chartObserver = new ResizeObserver(() => fixChartAnchor())
+                  }
+                  chartObserver?.observe(el)
+                  queueMicrotask(fixChartAnchor)
+                }}
+              >
+                <ChartBody />
               </div>
             </Portal>
           </Show>
@@ -1077,7 +2038,10 @@ export default Plugin.define({
                 <Portal>
                   <div
                     class="overall-costs-backdrop"
-                    onClick={() => setPopupOpen(false)}
+                    onClick={() => {
+                      setPopupOpen(false)
+                      hideChart()
+                    }}
                   >
                     <div
                       class="overall-costs-card overall-costs-card--popup"

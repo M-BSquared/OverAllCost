@@ -14,7 +14,7 @@ Plugin ID: `M-BSquared.overall-cost` · Works with any provider/model · Prices 
 
 | Surface | What you get |
 |---|---|
-| **[OpenCode Desktop](https://opencode.ai/desktop)** | The cost bar under the chat (bar or stacked card, pill popup on narrow windows) with **Total · Week · Today · Session · Agents**, plus a model-breakdown panel with **Total / Month / Week / Today** tabs |
+| **[OpenCode Desktop](https://opencode.ai/desktop)** | The cost bar under the chat (bar or stacked card, pill popup on narrow windows) with **Total · Week · Today · Session · Agents**, plus a model-breakdown panel with **Total / Month / Week / Today** tabs and a history chart (hourly/daily bars + activity line) for **Today / Week / Month** |
 | **[Terminal TUI](https://opencode.ai/docs/cli/)** | A footer strip with your rows: `Total $… · Today $…` — Week/Month/Session optional, localized |
 
 ## Preview
@@ -71,6 +71,27 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
 - **Model breakdown panel** — hovering **Costs**, **Total**, **Week**, **Month** or **Today** opens the panel on that
   tab; the tab buttons can also be clicked; separator lines, right-aligned amounts. The panel shows the
   top-N models by cost plus a muted `+ n more models` row.
+- **History chart** — no button in the bar at all. Hover **Today**, **Week** or **Month** (the model panel opens
+  as usual) and use the **Stats** row below the model list (chart icon + label, a plain panel row with separator):
+  **hover** it and the chart card peeks open **to the left of the model panel**, **click** to toggle it. Both
+  cards (plus the bar) form one ensemble: they stay open for as long as the mouse is over any of them, and
+  ~450 ms after it leaves they fade out softly (~180 ms) — drifting back in during the grace lifts the fade.
+  Escape or clicking outside closes immediately. The card aligns with the panel's top edge, or moves up to its
+  bottom edge when the panel is too short — it is never cut off by the window edge. Bars show the **cost per hour over
+  the last 12 hours** (Today, rolling, may reach into yesterday) or **per day** (Week/Month), a dashed line with
+  dots the **activity** (assistant steps). Bars are **stacked per model**: each bar splits bottom-up into
+  model-coloured segments (amber, blue, violet, green, coral, cyan — beyond that a muted gray "more models"),
+  so you can see how much of which model was spent; a fixed **single-line legend** below the chart names the top
+  models with their **share in %** (long names ellipsize, a `+n` chip reveals the rest via tooltip) — it never
+  wraps or shifts the card layout. Hovering a bar adds its top model with its share to the footer line. Tabs switch
+  periods, hovering a bar shows its exact cost and step count in the footer line. Data is fetched on open —
+  one tiny local stats call per bucket (`tools: "none"`), completed buckets stay cached for the session and
+  Week/Month share their day buckets; older servers without windowed stats fall back to cumulative differences
+  automatically. While the card is open it stays **just-in-time current**: refreshed right after every finished
+  model call (throttled) and on the same 60 s cycle as the bar — past buckets come from cache, so a refresh
+  costs a single call.
+  `"chart": "buttons"` adds always-visible buttons to the rows instead, `"chart": "header"` a single button next
+  to the **Costs** title, `"chart": false` removes it all.
 - **Token lines (default on)** — compact `in 1.4bn · out 44.2m` per model; `"tokens": false` trims each row to name + cost.
 - **Currencies** — `USD` (default), `EUR`, `GBP`, `JPY`, `CNY`, formatted natively via ICU (JPY/CNY zero decimals);
   unknown codes fall back to USD. `numberLocale` restyles decimals/grouping (`"en-US"` → `$1,234.56`).
@@ -277,6 +298,7 @@ plus `~/.config/opencode/cli.json` (cli wins). Default display of the bar:
 | `session` | `true` \| `false` | `false` | **TUI only:** show the current session cost in the footer (OpenCode also shows it natively) |
 | `narrowWidth` | integer px | `1000` | Below this width `display: auto` collapses to the pill |
 | `hideZero` | `true` \| `false` | `true` | Rows with `$0.00` stay out of the bar (empty week, session without cost, unused **Agents**). Set `false` to always show every configured row, including zero values |
+| `chart` | `true` \| `"buttons"` \| `"header"` \| `false` | `true` | History chart for Today/Week/Month — hourly bars over the **last 12 hours** (Today, rolling) or daily bars (Week/Month), dashed steps line, period tabs, **model-coloured stacked bars** with a % legend. `true` = **no bar buttons**; the model panel (row hover) carries a **Stats** row **below the model list** — hover peeks the chart card to its left, click pins it. `"buttons"` = always-visible row buttons; `"header"` = one button next to the **Costs** title; `false` = off |
 | `updateCheck` | `true` \| `false` | `true` | Check GitHub once per session (cached 6 h) for a newer release → adds a `⬆ Update` row at the end of the bar / popup / TUI footer; clicking it opens the releases page. disable with `false` |
 | `debug` | `true` \| `false` | `false` | **Dev:** enables the `M-BSquared.overall-cost.devlog` diagnostics channel |
 | `debugShot` | `total` \| `week` \| `month` \| `today` | — | **Dev:** opens the model panel automatically 4 s after startup (anchored to the head, stays open) — handy to capture screenshots without a mouse |

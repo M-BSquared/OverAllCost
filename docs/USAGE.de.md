@@ -56,23 +56,17 @@ TUI: Zeigt die Fußzeile den Wert nicht, einmal `opencode service restart`.
 
 ## Änderungen bauen
 
-Nur wenn `src/gui.tsx` geändert wird (Desktop-Anzeige):
+Nur wenn `src/gui.tsx` geändert wird (Desktop-Anzeige) — der Build läuft jetzt
+direkt im Plugin-Verzeichnis (kein separater Workspace mehr nötig):
 
 ```bash
-cd /tmp/opencode/overallcost-gui   # Build-Workspace (node_modules etc.)
-cp ~/.config/opencode/plugins/overallcost/src/gui.tsx src/gui.tsx
-npx vite build
-cp dist/gui-experimental.cjs ~/.config/opencode/plugins/overallcost/dist/
+cd ~/.config/opencode/plugins/overallcost
+npm install          # einmalig (dev-abhängigkeiten; node_modules/ liegt auf .gitignore)
+npm run build:gui    # baut dist/gui-experimental.cjs
 ```
 
 Der Desktop lädt das neue Bundle danach automatisch neu (falls nicht: in den
-Einstellungen unter „Plugins“ einmal die Plugin-Zeile neu laden).
-
-Self-Test nach Änderungen (simuliert den Loader der Desktop-App):
-
-```bash
-cd /tmp/opencode/overallcost-gui && node eval_gui_bundle.mjs
-```
+Einstellungen unter „Plugins" einmal die Plugin-Zeile neu laden).
 
 **Stolperfalle:** `Plugin` aus `@opencode/plugin/gui` ist ein **Wert-Import** –
 niemals `type Plugin` schreiben. Typ-Imports werden beim Bauen gelöscht, das
@@ -123,6 +117,53 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
     **Agenten**) werden automatisch ausgeblendet; die Leiste ganz ohne Reihen
     zeigt sich gar nicht erst. `"hideZero": false` zeigt alles konfigurierte
     inklusive Nullwerte.
+  - `"chart": true` (Standard) – **Verlaufs-Graph über das Modelle-Panel**:
+    Die Bar bleibt komplett sauber — KEINE Chart-Buttons in den Zeilen.
+    Beim Hover über **Heute/Woche/Monat** (oder „Kosten") öffnet das
+    Modelle-Panel wie gehabt; **unter der Modell-Liste** sitzt am Panel-Ende
+    die **Statistik-Zeile** (Graph-Symbol + „Statistik", eigene Panel-Zeile
+    mit Trennlinie). **Hover** darüber zeigt die Graph-Card als Blick
+    („peek") **links direkt neben dem Modelle-Panel**; **Klick** schaltet sie
+    auf/zu ( Escape, Klick daneben oder erneuter Klick schließen sofort).
+    Wie das Modelle-Panel folgt auch die Graph-Card demselben Ensemble-
+    Verhalten: offen, solange die Maus über einer der Cards ist (Leiste,
+    Panel, Graph, Stats-Zeile — Überwege inbegriffen); verlässt die Maus die
+    Fläche, zählt eine Gnadenfrist von **~450 ms**, in der die Cards weich
+    **ausblenden** (~180 ms) und bei Rückkehr weich wieder einblenden —
+    danach schließen alle gemeinsam. Ein dauerhaftes Anpinnen gibt es
+    bewusst nicht mehr. Die Periode folgt dem Tab des
+    Modelle-Panels (Week-Tab → Wochen-Graph; „Total" fällt auf die zuletzt
+    gewählte Periode zurück). Die Card steht bündig zur Modelle-Card: passt
+    der Graph in deren Höhe, bündig mit der Panel-OBERKante — sonst bündig
+    mit der UNTERKante (gemeinsame Basislinie); ein ResizeObserver korrigiert
+    nach dem Rendern mit der echten Höhe, abgeschnitten wird nie.
+    Inhalt: Balken = Kosten pro Stunde (**die letzten 12 Stunden**,
+    rollierend — kann nachts bis in gestern reichen; Buckets von gestern
+    zeigen im Hover ihren Wochentag) bzw. pro Tag (Woche/Monat),
+    gestrichelte Linie = Aktivität (Schritte = Assistant-Antworten). Die
+    Balken sind **je Modell gestapelt**: jeder Balken zerfällt von unten
+    nach oben in Farb-Segmente je Modell (Bernstein, Blau, Violett, Grün,
+    Korall, Cyan — darüber hinaus gedämpftes Grau für „weitere Modelle"),
+    darunter listet die **Legende** auf fester Einer-Zeile die Top-Modelle
+    mit ihrem **Anteil in %** (lange Namen mit Ellipsis, ein «+n»-Chip nennt
+    im Tooltip die übrigen) — sie bricht nie um und verschiebt das Card-Layout
+    nie; der Hover über einem Balken reiht zusätzlich sein
+    meistgenutztes Modell mit Anteil in die Info-Zeile. Tabs
+    oben schalten zwischen Heute/Woche/Monat um, Hover über einem Balken
+    zeigt unten seinen Zeitraum, Kosten und Schritte.
+    Die Daten werden beim Öffnen geholt (ein kleiner stats-Call pro Bucket,
+    `tools:"none"`), abgeschlossene Buckets bleiben für die Session gecacht,
+    Woche und Monat teilen ihre Tages-Buckets; ältere OpenCode-Server ohne
+    Fenster-Abfragen weichen automatisch auf kumulative Differenzen aus.
+    **Solange die Card offen ist, bleibt sie just-in-time aktuell**: nach
+    jedem beendeten Modellaufruf (auf 3 s gedrosselt) und im selben 60-s-Takt
+    wie die Karte selbst — ein Refresh kostet genau eine Abfrage.
+  - `"chart": "buttons"` – **Variante mit dauerhaften Zeilen-Buttons** in
+    Heute/Woche/Monat; der Graph öffnet links neben dem offenen Modelle-
+    Panel (bzw. links über der Leiste, wenn keines offen ist).
+  - `"chart": "header"` – **Variante mit EINEM Button** neben dem
+    „Kosten"-Titel der Card.
+  - `"chart": false` – Graph komplett aus.
   - `"numberLocale"` – Zahlenformat aller Beträge: `auto` (Standard) hält die
     bewährte de-DE-Gruppierung (`$1.234,56`); `"en-US"` macht daraus
     `$1,234.56` (deine Währung bleibt `currency`).
@@ -177,6 +218,15 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
   passenden Tab; die Tab-Buttons lassen sich zusätzlich anklicken. Im Panel:
   Rechtsbündig-Spalte, Trennlinien, Top-N via `models`-Option und
   „+ n weitere"-Zeile; ohne Nutzung: „noch keine Nutzung".
+- **Verlaufs-Graph (Heute · Woche · Monat)**: Kein Button in der Bar — die
+  Statistik-Zeile (Graph-Symbol + „Statistik") sitzt UNTER der Modell-Liste
+  am Ende des Modelle-Panels. Hover zeigt die Graph-Card als Peek LINKS
+  neben dem Panel, Klick schaltet sie auf/zu (siehe Option `"chart"` oben;
+  Ensemble: offen, solange die Maus über einer der Cards ist, ~450 ms nach
+  dem Verlassen weich ausgeblendet). Balken =
+  Kosten je Stunde (letzte 12 h) bzw. je Tag, gestrichelte Linie =
+  Schritte; beim Hover erscheint unten der Zeitraum mit Betrag und
+  Schrittzahl. Funktioniert in Leiste, Table-Card und Pill-Popup.
 
 - **TUI-Optionen** (`stats`/`session`/`language`/`currency`) kannste in
   `cli.json` **oder** `opencode.json` setzen — gelesen werden beide,
