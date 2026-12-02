@@ -39,7 +39,14 @@ jobs:
       - name: Build versioned zip
         run: |
           set -euo pipefail
-          git archive --format=zip -o "OverAllCost-${{ steps.tag.outputs.tag }}.zip" "${{ steps.tag.outputs.tag }}"
+          # Nur die Plugin-Laufzeit ins Zip — docs/ (Screenshots), .github/ und
+          # sonstiger Repo-Ballast bleiben draußen. Pfade explizit listen: was
+          # nicht genannt ist, landet nicht im Zip.
+          git archive --format=zip \
+            -o "OverAllCost-${{ steps.tag.outputs.tag }}.zip" \
+            "${{ steps.tag.outputs.tag }}" \
+            index.ts tui.tsx src dist \
+            package.json package-lock.json vite.config.ts LICENSE README.md
 
       - name: Attach to the release
         env:

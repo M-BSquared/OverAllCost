@@ -35,6 +35,10 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
 
 ![Model breakdown panel](docs/screenshot-models.png)
 
+**Hover the «Stats» row → the history chart opens beside the panel:**
+
+![History chart beside the model panel](docs/screenshot-chart.png)
+
 **The terminal — the greeting home view with the footer strip next to OpenCode's own hints:**
 
 ![TUI with session](docs/screenshot-tui.png)

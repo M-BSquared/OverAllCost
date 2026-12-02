@@ -240,6 +240,8 @@ wird nur, was abweichen soll.
   Schritte; beim Hover erscheint unten der Zeitraum mit Betrag und
   Schrittzahl. Funktioniert in Leiste, Table-Card und Pill-Popup.
 
+  ![Verlaufs-Graph (Heute) mit gerundeten Betrags-Labels über den Balken, gestapelt je Modell, daneben das Modelle-Panel mit Statistik-Zeile](screenshot-chart.png)
+
 - **TUI-Optionen** (`stats`/`session`/`language`/`currency`) kannste in
   `cli.json` **oder** `opencode.json` setzen — gelesen werden beide,
   `cli.json` gewinnt. OpenCode übergibt selbst (Stand v2.4.x) keine Optionen
