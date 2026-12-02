@@ -90,6 +90,20 @@ const OpenExternal = Ipc.define({
 
 
 
+// Plugin-Selbstupdate: der Main-Prozess ermittelt über das Server-Inventar
+// das lokale Installationsverzeichnis («source.type "local"») und führt dort
+// einen sicheren Git-Pull aus (--ff-only — divergierte lokale Änderungen
+// führen NICHT zum Update; der Aufrufer weicht dann auf die Release-Seite aus).
+const UpdateSelf = Ipc.define({
+  id: "M-BSquared.overall-cost.update-self",
+  methods: {
+    update: {
+      input: Schema.Struct({ current: Schema.String }),
+      output: Schema.Struct({ ok: Schema.Boolean, version: Schema.String, message: Schema.String }),
+    },
+  },
+})
+
 async function fetchStats(client: unknown, from?: number, to?: number, tools?: "none") {
 
   const c = client as {
@@ -1430,7 +1444,38 @@ export default Plugin.define({
 
     if (UPDATE_OPT) void checkUpdate()
 
-    const openReleases = () => {
+        // Selbst-Update-Zustand der ⬆-Zeile: Klick startet den Git-Pull im
+    // Main-Prozess (UpdateSelf-Ipc) — läuft: „⏳", Erfolg: „✓" (der Desktop
+    // ersetzt die Karte beim Hot-Reload), fehlgeschlagen: Release-Seite als
+    // manuelle Ausrede. Ein zweiter Klick während des Laufs tut nichts.
+    const [selfUpdate, setSelfUpdate] = createSignal<"idle" | "running" | "done">("idle")
+    const runSelfUpdate = () => {
+      setSelfUpdate((state) => (state === "running" ? state : "running"))
+      const finish = (state: "done" | "idle") => setSelfUpdate(state)
+      try {
+        Promise.resolve(ctx.main(UpdateSelf).update({ current: VERSION }))
+          .then((result) => {
+            if (result?.ok === true) {
+              finish("done")
+              say(`self-update: ok ${result.version} ${result.message}`)
+            } else {
+              finish("idle")
+              say(`self-update: fehl — ${result?.message ?? "kein Ergebnis"}`)
+              openReleases()
+            }
+          })
+          .catch((error) => {
+            finish("idle")
+            say(`self-update: abgebrochen — ${error instanceof Error ? error.message : String(error)}`)
+            openReleases()
+          })
+      } catch {
+        finish("idle")
+        openReleases()
+      }
+    }
+
+const openReleases = () => {
 
       try {
 
@@ -4162,13 +4207,13 @@ export default Plugin.define({
 
               class="overall-costs-row overall-costs-row--up"
 
-              title={UPDATE_HINT}
+              title={selfUpdate() === "done" ? "Update installiert - Plugin wird neu geladen" : "Klicken installiert " + (updateAvail() ?? "") + " (git pull)"}
 
-              onClick={openReleases}
+              onClick={selfUpdate() === "running" ? undefined : runSelfUpdate}
 
             >
 
-              <span class="overall-costs-lbl overall-costs-up-lbl">⬆ Update</span>
+              <span class="overall-costs-lbl overall-costs-up-lbl">{selfUpdate() === "running" ? "⏳ Update…" : selfUpdate() === "done" ? "✓ Update" : "⬆ Update"}</span>
 
               <span class="overall-costs-val">{updateAvail()}</span>
 
@@ -4567,10 +4612,84 @@ export default Plugin.define({
   },
 
   main(ctx) {
+    // Plugin-Selbstupdate: Verzeichnis aus dem Server-Inventar (authoritativ),
+    // dann git pull --ff-only im Installationsordner. Zwei Fehl-Lagen sind
+    // bewusst scheitern-und-melden: kein lokales Repository (npm-Install) und
+    // divergierte lokale Änderungen — der Aufrufer öffnet in beiden Fällen
+    // die Release-Seite als manuellen Weg.
 
-    // Update-Öffner: immer registriert (der Update-Chip in der Leiste nutzt ihn),
+    ctx.provide(UpdateSelf, {
+      update: (input: { current?: string }) =>
+        (async () => {
+          const urlm = await import("node:url")
+          const pathm = await import("node:path")
+          const current = String(input?.current ?? "")
+          try {
+            // 1) Installationsverzeichnis über das Server-Inventar ermitteln
+            const client = ctx.client as { plugin?: { list?: (q?: unknown) => Promise<unknown> } }
+            const list = (await client.plugin?.list?.()) as unknown
+            const entries = (Array.isArray(list) ? list : []) as Array<{
+              id?: string
+              source?: { type?: string; path?: string; target?: string }
+            }>
+            const base = (p: string): string => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop()?.toLowerCase() ?? ""
+            const pick = entries.find(
+              (item) =>
+                item?.id === ctx.id ||
+                (item?.source?.type === "local" && item.source.path && base(item.source.path) === base("overallcost")),
+            )
+            const dir =
+              pick?.source && pick.source.type === "local"
+                ? String(pick.source.path)
+                : pick?.source?.type === "package" && pick.source.target
+                  ? String(pick.source.target)
+                  : undefined
+            if (typeof dir !== "string" || !dir) {
+              return { ok: false, version: current, message: "kein lokales Installationsverzeichnis im Inventar" }
+            }
 
-    // URL fest auf das eigene Repo beschränkt.
+            // 2) git ausführen: pull --ff-only (nutzt das installierte Git)
+            const cp = await import("node:child_process")
+            const pull = await new Promise<{ stdout: string; stderr: string; ok: boolean }>((resolve) => {
+              cp.execFile(
+                "git",
+                ["-C", dir, "pull", "--ff-only"],
+                { timeout: 20_000, maxBuffer: 1024 * 1024 },
+                (error: unknown, stdout: unknown, stderr: unknown) => {
+                  const so = String(stdout ?? "")
+                  const se = String(stderr ?? "")
+                  resolve({ stdout: so, stderr: se, ok: !error })
+                },
+              )
+            })
+            if (!pull.ok) {
+              return {
+                ok: false,
+                version: current,
+                message: `git pull fehlgeschlagen: ${[pull.stderr, pull.stdout].map((t) => t.trim()).filter(Boolean).join(" · ").slice(0, 200)}`,
+              }
+            }
+
+            // 3) neue Version aus dem gepullten package.json lesen
+            const fs = await import("node:fs")
+            let version = current
+            try {
+              const pkg = JSON.parse(fs.readFileSync(pathm.join(dir, "package.json"), "utf8")) as { version?: string }
+              if (typeof pkg?.version === "string") version = pkg.version
+            } catch {
+              /* Version bleibt der alte Stand — der Pull selbst zählt als Ergebnis */
+            }
+            return { ok: true, version, message: (pull.stdout || pull.stderr).trim().slice(0, 200) }
+          } catch (error) {
+            return {
+              ok: false,
+              version: current,
+              message: error instanceof Error ? error.message : String(error),
+            }
+          }
+        })(),
+    })
+
 
     ctx.provide(OpenExternal, {
 
