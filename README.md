@@ -68,11 +68,11 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
   In the terminal footer it stays off by default because OpenCode shows the current session cost natively - enable it with `"session": true` (TUI) or the `stats` option.
 - **Agents row** — counts and sums the subagent sessions of the current session (found via `parentID`),
   shown only when agents actually ran.
-- **Model breakdown panel** — hovering **Costs**, **Total**, **Week**, **Month**, **Today** or **Session** opens the
-  panel on that tab; the tab buttons (Total / Month / Week / Today / Sessions) can also be clicked; separator
-  lines, right-aligned amounts. The panel shows the top-N models by cost plus a muted `+ n more models` row. The
-  **Sessions** tab lists the **top conversations by cost** (title, `in/out` token line, amount) — the newest
-  500 main sessions are scanned, no extra queries needed.
+- **Model breakdown panel** — hovering **Costs**, **Total**, **Week**, **Month** or **Today** opens the panel on
+  that tab; the tab buttons (Total / Month / Week / Today) can also be clicked; separator lines, right-aligned
+  amounts. The panel shows the top-N models by cost plus a muted `+ n more models` row. With
+  **`"sessionPanel": true`**, hovering the **Session** row additionally opens a **Sessions panel** — the top
+  conversations by cost (title, `in/out` token line, amount) from the reactive session list, no extra queries.
 - **History chart** — no button in the bar at all. Hover **Today**, **Week** or **Month** (the model panel opens
   as usual) and use the **Stats** row below the model list (chart icon + label, a plain panel row with separator):
   **hover** it and the chart card peeks open **to the left of the model panel**, **click** to toggle it. Both
@@ -302,6 +302,7 @@ plus `~/.config/opencode/cli.json` (cli wins). Default display of the bar:
 | `hideZero` | `true` \| `false` | `true` | Rows with `$0.00` stay out of the bar (empty week, session without cost, unused **Agents**). Set `false` to always show every configured row, including zero values |
 | `chart` | `true` \| `"buttons"` \| `"header"` \| `false` | `true` | History chart for Today/Week/Month — hourly bars over the **last 12 hours** (Today, rolling) or daily bars (Week/Month), dashed steps line, period tabs, **model-coloured stacked bars** with a % legend. `true` = **no bar buttons**; the model panel (row hover) carries a **Stats** row **below the model list** — hover peeks the chart card to its left, click pins it. `"buttons"` = always-visible row buttons; `"header"` = one button next to the **Costs** title; `false` = off |
 | `updateCheck` | `true` \| `false` | `true` | Check GitHub once per session (cached 6 h) for a newer release → adds a `⬆ Update` row at the end of the bar / popup / TUI footer; clicking it opens the releases page. disable with `false` |
+| `sessionPanel` | `true` \| `false` | `false` | Off by default — enable to make hovering the **Session** row open a **Sessions panel**: the most expensive conversations (title, `in/out` tokens, amount) from the reactive session list, newest 500 sessions scanned. No panel entry in the tab row; it only appears on that hover |
 | `debug` | `true` \| `false` | `false` | **Dev:** enables the `M-BSquared.overall-cost.devlog` diagnostics channel |
 | `debugShot` | `total` \| `week` \| `month` \| `today` | — | **Dev:** opens the model panel automatically 4 s after startup (anchored to the head, stays open) — handy to capture screenshots without a mouse |
 
