@@ -969,9 +969,11 @@ export default Plugin.define({
     const [chartLegend, setChartLegend] = createSignal<ChartLegend>({ items: [] })
     const chartSum = () => chartRows().reduce((sum, row) => sum + row.cost, 0)
     const chartStepsSum = () => chartRows().reduce((sum, row) => sum + row.steps, 0)
-    // Anteil in Prozent de-locale („99,3 %") — für Legende und Hover-Zeile.
+    // Anteil in Prozent — einmalig mit der numberLocale-Formatierung
+    // (Standard de-DE: „99,3 %", en-US: „99.3 %") — für Legende und Hover.
+    const chartShareFmt = new Intl.NumberFormat(LOCALE ?? "de-DE", { maximumFractionDigits: 1 })
     const chartSharePct = (cost: number, total: number): string =>
-      total <= 0 ? "0 %" : `${String(Math.round((cost / total) * 1000) / 10).replace(".", ",")} %`
+      total <= 0 ? "0 %" : `${chartShareFmt.format((cost / total) * 100)} %`
     const truncName = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
     // Segment-Farbe zur Legende auflösen — WIRD IN DER JSX-Füllexpression
     // aufgerufen (tracked), damit ein im Live-Refresh NEU auftretendes Modell
