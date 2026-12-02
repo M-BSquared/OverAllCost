@@ -316,6 +316,21 @@ npm run build:gui    # emits dist/gui-experimental.cjs
 
 [OpenCode Desktop](https://opencode.ai/desktop) watches the plugin directory and hot-reloads the bundle. During development, `npm run build:gui -- --watch` re-renders on every save. Build details: [GUI plugin bundling](https://opencode.ai/docs/build/plugins/gui/).
 
+### Reused panel building blocks
+
+Panels share one design system — a new card is a renderer plus an anchor, not
+new chrome:
+
+- **`FloatCard`** (`src/gui.tsx`) renders the floating card every panel uses —
+  dark chrome, soft fade during the ensemble grace period, optional fixed
+  width, fixed position via `pos()` (omit `pos` and the card anchors through
+  CSS, like the inline panel). Wrap it in `<Portal>` for overlay panels.
+- **`PanelTabs`** renders the tab row (active state, click handling) both the
+  model panel and the chart use.
+- **Rows** reuse the `.overall-costs-row` / `.overall-costs-lbl` /
+  `.overall-costs-val` classes; colours come from the `--oc-*` design tokens
+  at the top of the `css` block — change a token once and every panel follows.
+
 The desktop diagnostics channel (`M-BSquared.overall-cost.devlog`) stays silent unless the
 option `"debug": true` is set (temporary log at `/tmp/opencode/overall-costs-window.log`);
 `"debugShot"` opens the model panel automatically to capture screenshots. For a slimmer

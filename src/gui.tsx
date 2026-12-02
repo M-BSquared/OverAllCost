@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { ComposerPill, createKeyed, Ipc, Plugin, Slot, Style } from "@opencode/plugin/gui"
-import { For, Show, createSignal, onCleanup } from "solid-js"
+import { For, Show, createSignal, onCleanup, type JSX } from "solid-js"
 import { Portal } from "solid-js/web"
 import coinsIcon from "./icons/coins.svg?raw"
 import calendarIcon from "./icons/calendar-days.svg?raw"
@@ -60,6 +60,21 @@ async function fetchStats(client: unknown, from?: number, to?: number, tools?: "
 }
 
 const css = `
+/* ── Design-Tokens (Centrale Anpassbarkeit) ──────────────────────────────
+   Alle Panels (dunkle Float-Cards) greifen über die --oc-* Variablen auf
+   dieselbe Optik zu: chrome/Farbe/Trennlinien/Akzent. Eine Änderung hier
+   färbt ALLE Panels um — zukünftige Karten nutzen die Variablen direkt. */
+.overall-costs-card, .overall-costs-models {
+  --oc-bg: rgba(16, 16, 20, 0.97);          /* Panel-Untergrund */
+  --oc-border: rgba(255, 255, 255, 0.08);   /* Kantenlinie */
+  --oc-radius: 12px;                        /* Ecken */
+  --oc-text: rgb(240, 240, 244);            /* Primärtext */
+  --oc-muted: rgba(240, 240, 244, 0.6);     /* Sekundärtext */
+  --oc-faint: rgba(240, 240, 244, 0.45);    /* Dritttext (Labels) */
+  --oc-separator: rgba(255, 255, 255, 0.07);
+  --oc-accent: rgb(255, 203, 107);          /* Bernstein-Akzent */
+  --oc-bar: rgba(240, 240, 244, 0.72);      /* Balken-/Zahlen-Farbe */
+}
 .overall-costs-card {
   /* Im Layoutfluss unten im Fenster - reserviert Platz, überlappt nie den Chat. */
   margin-left: auto;
@@ -67,10 +82,10 @@ const css = `
   max-width: 100%;
   position: relative;
   padding: 2px 14px 4px;
-  border-radius: 12px;
+  border-radius: var(--oc-radius);
   background: rgba(16, 16, 20, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: rgb(240, 240, 244);
+  border: 1px solid var(--oc-border);
+  color: var(--oc-text);
   font-size: 12px;
   line-height: 16px;
   letter-spacing: 0.01em;
@@ -131,7 +146,7 @@ const css = `
   line-height: 14px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: rgb(240, 240, 244);
+  color: var(--oc-text);
   color: rgba(240, 240, 244, 0.55);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -148,11 +163,11 @@ const css = `
   max-height: 240px;
   overflow: auto;
   padding: 3px 12px 6px;
-  border-radius: 12px;
-  background: rgba(16, 16, 20, 0.97);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--oc-radius);
+  background: var(--oc-bg);
+  border: 1px solid var(--oc-border);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
-  color: rgb(240, 240, 244);
+  color: var(--oc-text);
   font-size: 12px;
   line-height: 17px;
   letter-spacing: 0;
@@ -171,7 +186,7 @@ const css = `
 }
 /* hlines zwischen den Modellen - wie in der Cost-Card */
 .overall-costs-models .overall-costs-row + .overall-costs-row {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--oc-separator);
 }
 .overall-costs-models .overall-costs-row {
   padding: 6px 0;
@@ -197,13 +212,13 @@ const css = `
   display: flex;
   gap: 4px;
   padding: 2px 12px 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--oc-separator);
 }
 .overall-costs-models-tabs button {
   appearance: none;
   background: transparent;
   border: none;
-  color: rgba(240, 240, 244, 0.6);
+  color: var(--oc-muted);
   font: inherit;
   font-size: 10px;
   line-height: 14px;
@@ -218,7 +233,7 @@ const css = `
 }
 .overall-costs-models-tabs button[data-active="true"] {
   background: rgba(255, 255, 255, 0.1);
-  color: rgb(240, 240, 244);
+  color: var(--oc-text);
 }
 .overall-costs-models-none {
   opacity: 0.6;
@@ -230,7 +245,7 @@ const css = `
   cursor: default;
 }
 .overall-costs-models .overall-costs-row + .overall-costs-row {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--oc-separator);
 }
 .overall-costs-head--up .overall-costs-models {
   top: auto;
@@ -275,7 +290,7 @@ const css = `
   font-size: 12px;
   line-height: 17px;
   background: rgba(14, 14, 18, 0.94);
-  border-radius: 12px;
+  border-radius: var(--oc-radius);
   margin-left: 0;
   margin-right: 10px;
   pointer-events: auto;
@@ -310,7 +325,7 @@ const css = `
   padding: 6px 0;
 }
 .overall-costs-row + .overall-costs-row {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--oc-separator);
 }
 .overall-costs-row svg {
   flex: none;
@@ -330,13 +345,13 @@ const css = `
 .overall-costs-row--up {
   pointer-events: auto;
   cursor: pointer;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--oc-separator);
 }
 .overall-costs-row--up .overall-costs-lbl {
-  color: rgb(255, 203, 107);
+  color: var(--oc-accent);
 }
 .overall-costs-row--up .overall-costs-val {
-  color: rgb(255, 203, 107);
+  color: var(--oc-accent);
   min-width: 40px;
 }
 .overall-costs-card--popup .overall-costs-row--up {
@@ -421,10 +436,10 @@ const css = `
    verformt sich nie. */
 .overall-costs-chart-info {
   padding: 6px 0 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--oc-separator);
   font-size: 10px;
   line-height: 14px;
-  color: rgba(240, 240, 244, 0.6);
+  color: var(--oc-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -942,7 +957,7 @@ export default Plugin.define({
     // Palette passend zum dunklen Design (Bernstein = Plugin-Akzent an 1),
     // alles jenseits der Liste fällt in „weitere"-Grau.
     const CHART_COLORS = [
-      "rgb(255, 203, 107)",
+      "var(--oc-accent)",
       "rgb(130, 170, 255)",
       "rgb(183, 148, 244)",
       "rgb(110, 197, 141)",
@@ -1388,37 +1403,93 @@ export default Plugin.define({
       return [...rows.values()].sort((a, b) => b.cost - a.cost)
     }
 
-    const ModelPanelTabs = () => (
+    // ─── Wiederverwendbare Design-Bausteine ─────────────────────────────────
+    // Neue Panels/Cards nutzen diese Bausteine, ohne Chrome oder Verhalten
+    // neu zu bauen:
+    //   FloatCard …  die dunkle Floating-Card (Chrome, Platz-Verhalten, Fade
+    //                während der Ensemble-Gnadenfrist). pos() setzt die
+    //                Fix-Position (px oder null = auto); ohne pos() folgt die
+    //                Card dem CSS-Anker (z. B. inline an der Popup-Card).
+    //   PanelTabs …  Tab-Zeile mit Aktiv-Zustand, gleiche Optik wie oben.
+    //   Zeilen …     .overall-costs-row / .overall-costs-lbl / -val Klassen;
+    //                Farben über die --oc-* Design-Tokens im css-Block.
+    const FloatCard = (props: {
+      extra?: string                                    // Modifikator, z. B. "overall-costs-chart"
+      width?: () => number                              // feste Breite (px, border-box) — sonst CSS
+      pos?: () => {
+        left?: number
+        right?: number
+        top?: number | null
+        bottom?: number | null
+      }
+      onElement?: (el: HTMLElement) => void             // z. B. ResizeObserver-Anmeldung
+      onMouseEnter?: (event: MouseEvent) => void
+      children?: JSX.Element
+    }) => {
+      const pos = () => props.pos?.() ?? {}
+      const width = () => (props.width ? props.width() : undefined)
+      // floating = fixe Position gewünscht? Dann alle vier Kanten ausweisen
+      // ("auto" für die Gegenseite — die Klassen-Anker dürfen nicht durchschlagen).
+      // Ohne pos(): keine Inline-Position → Css-Positionierung wie bisher.
+      const floating =
+        pos().left !== undefined || pos().right !== undefined || pos().top !== undefined || pos().bottom !== undefined
+      const pxOrAuto = (v: number | null | undefined): string | undefined =>
+        v === undefined || v === null ? "auto" : `${v}px`
+      return (
+        <div
+          class={props.extra ? `overall-costs-models ${props.extra}` : "overall-costs-models"}
+          data-fading={hideArmed() ? "true" : undefined}
+          style={
+            floating
+              ? {
+                  position: "fixed",
+                  left: pxOrAuto(pos().left),
+                  right: pxOrAuto(pos().right),
+                  top: pxOrAuto(pos().top),
+                  bottom: pxOrAuto(pos().bottom),
+                  width: width() === undefined ? undefined : `${width()}px`,
+                }
+              : {}
+          }
+          onMouseEnter={(event: MouseEvent) => props.onMouseEnter?.(event)}
+          ref={(el: HTMLElement) => props.onElement?.(el)}
+        >
+          {props.children}
+        </div>
+      )
+    }
+
+    const PanelTabs = (props: {
+      tabs: Array<{ id: string; label: string }>
+      active: () => string
+      onSelect?: (id: string) => void
+    }) => (
       <div class="overall-costs-models-tabs">
-        <button
-          type="button"
-          data-active={modelsTab() === "total"}
-          onClick={() => setModelsTab("total")}
-        >
-          {ctx.t("costs.total")}
-        </button>
-        <button
-          type="button"
-          data-active={modelsTab() === "month"}
-          onClick={() => setModelsTab("month")}
-        >
-          {ctx.t("costs.month")}
-        </button>
-        <button
-          type="button"
-          data-active={modelsTab() === "week"}
-          onClick={() => setModelsTab("week")}
-        >
-          {ctx.t("costs.week")}
-        </button>
-        <button
-          type="button"
-          data-active={modelsTab() === "today"}
-          onClick={() => setModelsTab("today")}
-        >
-          {ctx.t("costs.today")}
-        </button>
+        <For each={props.tabs}>
+          {(tab) => (
+            <button
+              type="button"
+              data-active={props.active() === tab.id}
+              onClick={() => props.onSelect?.(tab.id)}
+            >
+              {tab.label}
+            </button>
+          )}
+        </For>
       </div>
+    )
+
+    const ModelPanelTabs = () => (
+      <PanelTabs
+        tabs={[
+          { id: "total", label: ctx.t("costs.total") },
+          { id: "month", label: ctx.t("costs.month") },
+          { id: "week", label: ctx.t("costs.week") },
+          { id: "today", label: ctx.t("costs.today") },
+        ]}
+        active={() => modelsTab()}
+        onSelect={(id) => setModelsTab(id as ModelTabSource)}
+      />
     )
 
     const ModelPanelList = () => (
@@ -1481,17 +1552,15 @@ export default Plugin.define({
 
     // ─── Verlaufs-Graph: Panel-Inhalt (Tabs · SVG · Info-Zeile) ───
     const ChartTabs = () => (
-      <div class="overall-costs-models-tabs">
-        <button type="button" data-active={chartPeriod() === "today"} onClick={() => switchChartPeriod("today")}>
-          {ctx.t("costs.today")}
-        </button>
-        <button type="button" data-active={chartPeriod() === "week"} onClick={() => switchChartPeriod("week")}>
-          {ctx.t("costs.week")}
-        </button>
-        <button type="button" data-active={chartPeriod() === "month"} onClick={() => switchChartPeriod("month")}>
-          {ctx.t("costs.month")}
-        </button>
-      </div>
+      <PanelTabs
+        tabs={[
+          { id: "today", label: ctx.t("costs.today") },
+          { id: "week", label: ctx.t("costs.week") },
+          { id: "month", label: ctx.t("costs.month") },
+        ]}
+        active={() => chartPeriod()}
+        onSelect={(id) => switchChartPeriod(id as ChartPeriod)}
+      />
     )
 
     // Der Graph selbst: pures SVG im Panel-Design — Balken = Kosten pro
@@ -1770,13 +1839,11 @@ export default Plugin.define({
           </button>
         </Show>
         <Show when={props.inline && modelsOpen()}>
-          <div
-            class="overall-costs-models"
-            data-fading={hideArmed() ? "true" : undefined}
+          <FloatCard
             onMouseEnter={() => showModels()}
           >
             <ModelPanelBody />
-          </div>
+          </FloatCard>
         </Show>
       </div>
     )
@@ -1957,41 +2024,28 @@ export default Plugin.define({
                   </Show>
           <Show when={modelsRect()}>
             <Portal>
-              <div
-                class="overall-costs-models"
-                data-fading={hideArmed() ? "true" : undefined}
-                style={{
-                  position: "fixed",
-                  left: `${modelsRect()!.left}px`,
-                  bottom: `${modelsRect()!.bottom}px`,
-                  top: "auto",
-                  right: "auto",
-                }}
+              <FloatCard
+                pos={() => ({ left: modelsRect()!.left, bottom: modelsRect()!.bottom })}
                 onMouseEnter={() => {
                   if (!modelsOpen()) say("panel: mouseenter NACH hide — Race erkannt")
                   showModels()
                 }}
               >
                 <ModelPanelBody />
-              </div>
+              </FloatCard>
             </Portal>
           </Show>
           <Show when={chartOpen() && chartRect()}>
             <Portal>
-              <div
-                class="overall-costs-models overall-costs-chart"
-                data-fading={hideArmed() ? "true" : undefined}
-                style={{
-                  position: "fixed",
-                  left: `${chartRect()!.left}px`,
-                  // Feste Breite je Periode — der Info-/Legendentext kann die
-                  // Card nie verbreitern, sie verschiebt sich dadurch nicht.
-                  width: `${chartCardWidth(chartNominalCount(chartPeriod()))}px`,
-                  top: chartRect()!.top === null ? "auto" : `${chartRect()!.top}px`,
-                  bottom: chartRect()!.bottom === null ? "auto" : `${chartRect()!.bottom}px`,
-                  right: "auto",
-                }}
-                ref={(el: HTMLElement) => {
+              <FloatCard
+                extra="overall-costs-chart"
+                width={() => chartCardWidth(chartNominalCount(chartPeriod()))}
+                pos={() => ({
+                  left: chartRect()!.left,
+                  top: chartRect()!.top,
+                  bottom: chartRect()!.bottom,
+                })}
+                onElement={(el) => {
                   // Höhen-Übergänge („lädt…" → fertiger Graph) beobachten und
                   // die Kanten-Bündigkeit mit der echten Höhe nachziehen.
                   chartObserver?.disconnect()
@@ -2003,7 +2057,7 @@ export default Plugin.define({
                 }}
               >
                 <ChartBody />
-              </div>
+              </FloatCard>
             </Portal>
           </Show>
                 </>

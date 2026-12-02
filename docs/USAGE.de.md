@@ -78,6 +78,11 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
 
 ## Anpassungen
 
+**Alle Standard-Werte unten entsprechen bereits der empfohlenen Konfiguration**
+(`display: "auto"`, Leistenreihen `total,week,today,session,agents`, USD,
+`chart: true` …) — der Options-Block ist damit komplett **optional**; gesetzt
+wird nur, was abweichen soll.
+
 - **Anzeige wählen (Desktop): nur **eine** der beiden Anzeigen ist aktiv.** In
   `~/.config/opencode/opencode.json` beim Eintrag:
 
@@ -260,6 +265,20 @@ direkt — kein Build nötig, OpenCode transpiliert selbst.
 
 Kein npm zur Laufzeit, kein Build selbst — OpenCode transpiliert `index.ts` und
 `tui.tsx` selbst; nur das GUI-Bundle ist fertig gebaut, wie der Desktop es braucht.
+
+### Design-Bausteine (wiederverwendbar)
+
+Neue Panels/Cards bauen heißen Chrome nicht mehr neu — drei Bausteine reichen
+(`src/gui.tsx`, Abschnitt „Wiederverwendbare Design-Bausteine"):
+
+- **`FloatCard`** — die dunkle Floating-Card: Chrome, Fade während der
+  Ensemble-Gnadenfrist, fixe Breite und Position via `pos()` (oder ohne `pos`
+  für CSS-verankerte Inline-Panels). Overlay-Panel → einfach in `<Portal>` hüllen.
+- **`PanelTabs`** — Tab-Zeile mit Aktiv-Zustand, identisch im Modelle-Panel
+  und im Verlaufs-Graph im Einsatz.
+- **Zeilen + Tokens** — Reihen über `.overall-costs-row`/`.overall-costs-lbl`/
+  `.overall-costs-val`, Farben zentral über die `--oc-*` Design-Tokens am
+  Anfang des `css`-Blocks (eine Änderung, alle Panels ziehen mit).
 
 
 ## Credits
