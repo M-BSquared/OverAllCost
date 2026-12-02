@@ -68,9 +68,11 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
   In the terminal footer it stays off by default because OpenCode shows the current session cost natively - enable it with `"session": true` (TUI) or the `stats` option.
 - **Agents row** — counts and sums the subagent sessions of the current session (found via `parentID`),
   shown only when agents actually ran.
-- **Model breakdown panel** — hovering **Costs**, **Total**, **Week**, **Month** or **Today** opens the panel on that
-  tab; the tab buttons can also be clicked; separator lines, right-aligned amounts. The panel shows the
-  top-N models by cost plus a muted `+ n more models` row.
+- **Model breakdown panel** — hovering **Costs**, **Total**, **Week**, **Month**, **Today** or **Session** opens the
+  panel on that tab; the tab buttons (Total / Month / Week / Today / Sessions) can also be clicked; separator
+  lines, right-aligned amounts. The panel shows the top-N models by cost plus a muted `+ n more models` row. The
+  **Sessions** tab lists the **top conversations by cost** (title, `in/out` token line, amount) — the newest
+  500 main sessions are scanned, no extra queries needed.
 - **History chart** — no button in the bar at all. Hover **Today**, **Week** or **Month** (the model panel opens
   as usual) and use the **Stats** row below the model list (chart icon + label, a plain panel row with separator):
   **hover** it and the chart card peeks open **to the left of the model panel**, **click** to toggle it. Both

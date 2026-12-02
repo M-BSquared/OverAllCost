@@ -220,9 +220,13 @@ wird nur, was abweichen soll.
   `parentID` gefunden, die Summe reaktiv aus den Serverdaten gebildet.
 - **Modell-Panel mit Tabs (Total · Month · Week · Today)**: Hover über „Costs",
   „Total", „Month", „Week" **oder** „Today" öffnet das Panel direkt auf dem
-  passenden Tab; die Tab-Buttons lassen sich zusätzlich anklicken. Im Panel:
+  passenden Tab; die Tab-Zeile trägt **Total · Month · Week · Today · Sessions**. Im Panel:
   Rechtsbündig-Spalte, Trennlinien, Top-N via `models`-Option und
-  „+ n weitere"-Zeile; ohne Nutzung: „noch keine Nutzung".
+  „+ n weitere"-Zeile; ohne Nutzung: „noch keine Nutzung". Der
+  **Sessions-Tab** listet die teuersten Konversationen (Titel, Tokenzeile
+  `in/out`, Betrag) — die 500 neuesten Main-Sessions werden gescannt;
+  Hover über die **Session-Zeile** öffnet das Panel direkt auf diesem Tab —
+  null Extra-Abfragen, die Liste kommt reaktiv vom Server.
 - **Verlaufs-Graph (Heute · Woche · Monat)**: Kein Button in der Bar — die
   Statistik-Zeile (Graph-Symbol + „Statistik") sitzt UNTER der Modell-Liste
   am Ende des Modelle-Panels. Hover zeigt die Graph-Card als Peek LINKS

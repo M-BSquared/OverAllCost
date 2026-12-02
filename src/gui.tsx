@@ -23,7 +23,7 @@ const moneyFor = (currency: string, locale?: string) => {
     new Intl.NumberFormat(locale ?? "de-DE", { style: "currency", currency }).format(Math.max(n, 0))
 }
 
-type ModelTabSource = "total" | "today" | "week" | "month"
+type ModelTabSource = "total" | "today" | "week" | "month" | "sessions"
 
 // Version + Repo — bei jedem Release mit package.json synchron halten.
 const VERSION = "1.6.0"
@@ -504,6 +504,9 @@ export default Plugin.define({
       "costs.month": "Month",
       "costs.session": "Session",
       "costs.agents": "Agents",
+      "costs.sessions.tab": "Sessions",
+      "costs.sessions.more": "more sessions",
+      "costs.sessions.unnamed": "(untitled)",
       "costs.models.more": "more models",
       "costs.models.none": "no usage recorded",
       "costs.summary.title": "Costs — global, today and current session",
@@ -522,6 +525,9 @@ export default Plugin.define({
       "costs.month": "Monat",
       "costs.session": "Session",
       "costs.agents": "Agenten",
+      "costs.sessions.tab": "Sessions",
+      "costs.sessions.more": "weitere Sessions",
+      "costs.sessions.unnamed": "(unbenannt)",
       "costs.models.more": "weitere Modelle",
       "costs.models.none": "noch keine Nutzung",
       "costs.summary.title": "Kosten — gesamt, heute und aktuelle Session",
@@ -540,6 +546,9 @@ export default Plugin.define({
       "costs.month": "Mois",
       "costs.session": "Session",
       "costs.agents": "Agents",
+      "costs.sessions.tab": "Sessions",
+      "costs.sessions.more": "plus de sessions",
+      "costs.sessions.unnamed": "(sans titre)",
       "costs.models.more": "plus de modèles",
       "costs.models.none": "aucune utilisation enregistrée",
       "costs.summary.title": "Coûts — globaux, aujourd'hui et session courante",
@@ -558,6 +567,9 @@ export default Plugin.define({
       "costs.month": "Mes",
       "costs.session": "Sesión",
       "costs.agents": "Agentes",
+      "costs.sessions.tab": "Sesiones",
+      "costs.sessions.more": "más sesiones",
+      "costs.sessions.unnamed": "(sin título)",
       "costs.models.more": "más modelos",
       "costs.models.none": "sin uso registrado",
       "costs.summary.title": "Costes — global, hoy y sesión actual",
@@ -773,7 +785,15 @@ export default Plugin.define({
     }
 
     // Agenten-Rubrik: Subagent-Sessions der aktiven Session zählen und ihre Kosten summieren.
-    type SessionRow = { id: string; parentID?: string; projectID?: string; agent?: string; cost?: number }
+    type SessionRow = {
+      id: string
+      parentID?: string
+      projectID?: string
+      agent?: string
+      cost?: number
+      title?: string
+      tokens?: { input?: number; output?: number }
+    }
     const agentStats = (): { count: number; cost: number; agents: string[] } | undefined => {
       const session = (ctx.sessions as { current?: () => { id: string; projectID?: string; server?: { data?: unknown } } | undefined })
         .current?.()
@@ -793,6 +813,50 @@ export default Plugin.define({
         if (row.agent && count <= 3) agents.push(row.agent)
       }
       return { count, cost, agents }
+    }
+
+    // Sessions-Panel (Tab „Sessions"): Main-Sessions (parentID null) mit
+    // echten Kosten, absteigend nach Kosten — die Liste kommt reaktiv vom
+    // Server (null Extra-Abfragen). WICHTIG: das Default-Limit der App wäre
+    // «neueste 50» — für ein «Top nach Kosten» reichen 50 nicht (alte
+    // Kostenschwerpunkte wären unsichtbar), deshalb limit 500 mit
+    // desc-Ordnung; ohne-Args-Fallback für ältere Daten-Laufzeiten.
+    const SESSIONS_LIMIT = 500
+    const sessionRows = (): Array<{
+      id: string
+      title: string
+      cost: number
+      tokens?: { input?: number; output?: number }
+    }> => {
+      const session = (ctx.sessions as { current?: () => { id: string; projectID?: string; server?: { data?: unknown } } | undefined })
+        .current?.()
+      if (!session?.id) return []
+      const data = (session.server as { data?: { session?: { list?: (input?: unknown) => Array<SessionRow | undefined> } } } | undefined)
+        ?.data
+      if (typeof data?.session?.list !== "function") return []
+      let raw: Array<SessionRow | undefined> | undefined
+      try {
+        raw = data.session.list({ limit: SESSIONS_LIMIT, order: "desc" })
+      } catch {
+        raw = undefined
+      }
+      if (raw === undefined || raw === null) raw = data.session.list()
+      const out: Array<{ id: string; title: string; cost: number; tokens?: { input?: number; output?: number } }> = []
+      for (const row of raw ?? []) {
+        if (!row || row.parentID !== null) continue
+        const cost = typeof row.cost === "number" ? row.cost : 0
+        if (cost <= 0) continue
+        const title = typeof row.title === "string" && row.title.trim() ? row.title : ctx.t("costs.sessions.unnamed")
+        const tokensIn = typeof row.tokens?.input === "number" ? row.tokens.input : 0
+        const tokensOut = typeof row.tokens?.output === "number" ? row.tokens.output : 0
+        out.push({
+          id: row.id,
+          title,
+          cost,
+          tokens: tokensIn + tokensOut > 0 ? { input: tokensIn, output: tokensOut } : undefined,
+        })
+      }
+      return out.sort((a, b) => b.cost - a.cost)
     }
 
     const load = async (): Promise<boolean> => {
@@ -1488,6 +1552,7 @@ export default Plugin.define({
           { id: "month", label: ctx.t("costs.month") },
           { id: "week", label: ctx.t("costs.week") },
           { id: "today", label: ctx.t("costs.today") },
+          { id: "sessions", label: ctx.t("costs.sessions.tab") },
         ]}
         active={() => modelsTab()}
         onSelect={(id) => setModelsTab(id as ModelTabSource)}
@@ -1528,10 +1593,53 @@ export default Plugin.define({
       </Show>
     )
 
+    // Sessions-Liste (Tab „Sessions"): Main-Sessions, Titel + Tokenzeile
+    // (wie die Modelle-Reihen) + Kosten rechts — Top-N via models-Option,
+    // danach eine gedämpfte «+ n weitere Sessions»-Zeile.
+    const SessionsPanelList = () => (
+      <Show
+        when={sessionRows().length > 0}
+        fallback={
+          <div class="overall-costs-row overall-costs-models-none">
+            <span class="overall-costs-lbl">{ctx.t("costs.models.none")}</span>
+          </div>
+        }
+      >
+        <For each={sessionRows().slice(0, MODEL_LIMIT)}>
+          {(row) => {
+            const tokensIn = row.tokens?.input ?? 0
+            const tokensOut = row.tokens?.output ?? 0
+            return (
+              <div class="overall-costs-row">
+                <span class="overall-costs-lbl overall-costs-model-label">
+                  <span class="overall-costs-model-name">{row.title}</span>
+                  <Show when={SHOW_MODEL_TOKENS && tokensIn + tokensOut > 0}>
+                    <span class="overall-costs-model-sub">
+                      in {fmtTokCompact(tokensIn)} · out {fmtTokCompact(tokensOut)}
+                    </span>
+                  </Show>
+                </span>
+                <span class="overall-costs-val">{money(row.cost)}</span>
+              </div>
+            )
+          }}
+        </For>
+        <Show when={sessionRows().length > MODEL_LIMIT}>
+          <div class="overall-costs-row overall-costs-more">
+            <span class="overall-costs-lbl">
+              + {sessionRows().length - MODEL_LIMIT} {ctx.t("costs.sessions.more")}
+            </span>
+          </div>
+        </Show>
+      </Show>
+    )
+
     const ModelPanelBody = () => (
       <>
         <ModelPanelTabs />
-        <ModelPanelList />
+        <Show when={modelsTab() !== "sessions"} fallback={<SessionsPanelList />}>
+          <ModelPanelList />
+        </Show>
         {/* Statistik-Zeile UNTER der Modell-Liste (Standard-Modus): öffnet
             die Analytics-Card links neben diesem Panel — Hover zeigt (peek),
             Klick hält (pin). Liegt am Panel-Ende wie eine gewöhnliche Zeile. */}
@@ -1917,13 +2025,23 @@ export default Plugin.define({
             {(stat: BarStatId) => {
             // Week/Month/Total-Zeilen öffnen das Modell-Panel genau wie Today —
             // jeweils auf dem passenden Tab (Week-Trend → Woche, usw.).
+            // Hover-Anker: die Periodenzeilen öffnen das Modell-Panel auf dem
+            // passenden Tab; die Session-Zeile öffnet den Sessions-Tab.
+            const HOVER_TABS: Partial<Record<BarStatId, ModelTabSource>> = {
+              total: "total",
+              today: "today",
+              week: "week",
+              month: "month",
+              session: "sessions",
+            }
+            const hoverTab = HOVER_TABS[stat]
             const hoverProps =
-              stat === "total" || stat === "today" || stat === "week" || stat === "month"
+              hoverTab !== undefined
                 ? {
                     class: "overall-costs-row overall-costs-row--hoverable",
                     onMouseEnter: (event: MouseEvent) => {
-                      if (props.inline) showModelPanel(stat, undefined, true)
-                      else showModelPanel(stat, event.currentTarget as HTMLElement)
+                      if (props.inline) showModelPanel(hoverTab, undefined, true)
+                      else showModelPanel(hoverTab, event.currentTarget as HTMLElement)
                     },
                   }
                 : { class: "overall-costs-row" }
