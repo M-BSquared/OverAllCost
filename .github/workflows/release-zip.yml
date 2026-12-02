@@ -1,0 +1,58 @@
+name: release-zip
+
+# Hook-Äquivalent für Releases: bei jedem v*-Tag-Push wird die getaggte
+# Baumstruktur als Versioned-Zip erzeugt und an das Release gehängt.
+#   - Release existiert schon (z. B. manuell mit kuratierten Notes erstellt)
+#     → die Zip wird hochgeladen (--clobber, ersetzt vorhandene gleichnamige).
+#   - Release existiert noch nicht → ein DRAFT wird mit der Zip erstellt und
+#     generischen Notes; veröffentlichen mit kuratierten Notes über:
+#       gh release edit <tag> --draft=false --notes-file NOTES.md
+# Manuelle Nachrüstung für beliebige alte Tags: Workflow-Dispatch der Aktion
+# (Eingabe: Tag) — die Zip wird dann aus dem Tag-Baum neu gebaut und hochgeladen.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to zip and attach (e.g. v1.6.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: tag
+        run: echo "tag=${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the tagged tree
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+
+      - name: Build versioned zip
+        run: |
+          set -euo pipefail
+          git archive --format=zip -o "OverAllCost-${{ steps.tag.outputs.tag }}.zip" "${{ steps.tag.outputs.tag }}"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.tag.outputs.tag }}"
+          FILE="OverAllCost-${TAG}.zip"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$FILE" --clobber
+            echo "zip uploaded to the existing release $TAG"
+          else
+            gh release create "$TAG" "$FILE" --draft --generate-notes --title "OverAllCost $TAG"
+            echo "draft release $TAG created with the zip attached"
+            echo "publish with: gh release edit $TAG --draft=false --notes-file NOTES.md"
+          fi
