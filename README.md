@@ -83,7 +83,9 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
   the last 12 hours** (Today, rolling, may reach into yesterday) or **per day** (Week/Month), a dashed line with
   dots the **activity** (assistant steps). Bars are **stacked per model**: each bar splits bottom-up into
   model-coloured segments (amber, blue, violet, green, coral, cyan — beyond that a muted gray "more models"),
-  so you can see how much of which model was spent; a fixed **single-line legend** below the chart names the top
+  so you can see how much of which model was spent; a **rounded amount label** sits above every bar (integer,
+  locale-formatted; rotated on the narrow month view — the exact value is on hover), a fixed **single-line
+  legend** below the chart names the top
   models with their **share in %** (long names ellipsize, a `+n` chip reveals the rest via tooltip) — it never
   wraps or shifts the card layout. Hovering a bar adds its top model with its share to the footer line. Tabs switch
   periods, hovering a bar shows its exact cost and step count in the footer line. Data is fetched on open —

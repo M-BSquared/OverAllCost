@@ -2115,7 +2115,25 @@ const openReleases = () => {
 
     const chartStepsSum = () => chartRows().reduce((sum, row) => sum + row.steps, 0)
 
-    // Anteil in Prozent — einmalig mit der numberLocale-Formatierung
+        // Gerundete Balken-Beträge: Ganzzahl („$236"/„236 €", Locale-bündig) —
+
+    // der Hover liefert die exakten Werte, der Balken ziert die runde Zahl.
+
+    const chartAmountFmt = new Intl.NumberFormat(LOCALE ?? "de-DE", { maximumFractionDigits: 0 })
+
+    const chartMoneyRound = (n: number): string =>
+
+      CURRENCY === "USD"
+
+        ? "$" + chartAmountFmt.format(Math.max(Math.round(n), 0))
+
+        : new Intl.NumberFormat(LOCALE ?? "de-DE", { style: "currency", currency: CURRENCY, maximumFractionDigits: 0 }).format(
+
+            Math.max(Math.round(n), 0),
+
+          )
+
+// Anteil in Prozent — einmalig mit der numberLocale-Formatierung
 
     // (Standard de-DE: „99,3 %", en-US: „99.3 %") — für Legende und Hover.
 
@@ -2729,7 +2747,7 @@ const openReleases = () => {
 
     // (fixChartAnchor).
 
-    const CHART_HEIGHT_EST = 208
+    const CHART_HEIGHT_EST = 214  // Monat: +14 px für die gedrehten Betrags-Labels
 
     const modelsPanelEl = (): HTMLElement | null =>
 
@@ -3421,7 +3439,9 @@ const openReleases = () => {
 
       const barW = Math.max(4, slot - (n <= 7 ? 10 : n <= 12 ? 6 : 5))
 
-      const TOP = 12
+      // Monat (eng): die Betrags-Labels laufen GEDREHT nach oben — mehr Kopfplatz.
+
+      const TOP = n > 12 ? 26 : 12
 
       const CH = 82
 
@@ -3435,19 +3455,39 @@ const openReleases = () => {
 
       const maxSteps = Math.max(...rows.map((row) => row.steps), 0)
 
+      // Gerundetes Betragslabel je Balken (Kosten 0 → kein Label); breite
+
+      // Slots horizontal, Monats-Slots als gedrehtes Label über der Spitze.
+
+      // Gezeichnet NACH der Schritte-Linie — das Label liegt über ihr.
+
+      const amountLabels: Array<{ i: number; x: number; y: number; text: string }> = []
+
+      for (let k = 0; k < rows.length; k++) {
+
+        const row = rows[k]
+
+        if (Math.round(row.cost) <= 0) continue
+
+        const barH = maxCost > 0 && row.cost > 0 ? Math.max((row.cost / maxCost) * CH, 2) : 0
+
+        amountLabels.push({
+
+          i: k,
+
+          x: k * slot + slot / 2,
+
+          y: BASE - barH - (n > 12 ? 2 : 3),
+
+          text: chartMoneyRound(row.cost),
+
+        })
+
+      }
+
       return (
 
         <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
-
-          <Show when={maxCost > 0}>
-
-            <text x="1" y="8" font-size="8.5" fill="rgba(240,240,244,0.42)">
-
-              {money(maxCost)}
-
-            </text>
-
-          </Show>
 
           <line x1="0" x2={W} y1={BASE + 0.5} y2={BASE + 0.5} stroke="rgba(255,255,255,0.14)" />
 
@@ -3588,6 +3628,34 @@ const openReleases = () => {
             </For>
 
           </Show>
+
+          <For each={amountLabels}>
+
+            {(label) => (
+
+              <text
+
+                x={label.x}
+
+                y={label.y}
+
+                text-anchor={n > 12 ? "start" : "middle"}
+
+                font-size={n <= 7 ? "9.5" : n <= 12 ? "9" : "8.5"}
+
+                fill={chartHover() === label.i ? "rgba(240,240,244,0.95)" : "rgba(240,240,244,0.6)"}
+
+                transform={n > 12 ? `rotate(-90 ${label.x} ${label.y})` : undefined}
+
+              >
+
+                {label.text}
+
+              </text>
+
+            )}
+
+          </For>
 
           <For each={rows}>
 
