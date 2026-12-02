@@ -145,7 +145,9 @@ wird nur, was abweichen soll.
     Inhalt: Balken = Kosten pro Stunde (**die letzten 12 Stunden**,
     rollierend — kann nachts bis in gestern reichen; Buckets von gestern
     zeigen im Hover ihren Wochentag) bzw. pro Tag (Woche/Monat),
-    gestrichelte Linie = Aktivität (Schritte = Assistant-Antworten). Die
+    gestrichelte Linie = Aktivität (Schritte = Assistant-Antworten). Über
+    jedem Balken steht sein **gerundeter Betrag** ($236 = Locale-bündig,
+    im engen Monatsblick gedreht; exakte Werte beim Hover). Die
     Balken sind **je Modell gestapelt**: jeder Balken zerfällt von unten
     nach oben in Farb-Segmente je Modell (Bernstein, Blau, Violett, Grün,
     Korall, Cyan — darüber hinaus gedämpftes Grau für „weitere Modelle"),
