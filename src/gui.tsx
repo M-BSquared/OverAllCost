@@ -958,6 +958,15 @@ export default Plugin.define({
     const chartSharePct = (cost: number, total: number): string =>
       total <= 0 ? "0 %" : `${String(Math.round((cost / total) * 1000) / 10).replace(".", ",")} %`
     const truncName = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+    // Segment-Farbe zur Legende auflösen — WIRD IN DER JSX-Füllexpression
+    // aufgerufen (tracked), damit ein im Live-Refresh NEU auftretendes Modell
+    // sofort seine Farbe bekommt (keine grauen Segmente bis zum nächsten
+    // Refresh). „weitere"-Grau bleibt grau.
+    const chartColorOf = (name: string): string => {
+      if (name === CHART_OTHER_NAME) return CHART_COLOR_OTHER
+      const item = chartLegend().items.find((it) => it.name === name)
+      return item?.color ?? CHART_COLOR_OTHER
+    }
 
     // Bucket-Grenzen in LOKALER Zeit (DST-sicher über Date-Konstruktion):
     // Heute = die letzten 12 Stunden (rollierend, Stunde für Stunde — kann
@@ -1199,8 +1208,8 @@ export default Plugin.define({
           return { label: draft.label, info: draft.info, cost: draft.cost, steps: draft.steps, parts }
         })
         if (req !== chartReq) return
-        setChartRows(rows)
         setChartLegend(legend)
+        setChartRows(rows)
         say(
           `chart(${period}): ${active.length}/${defs.length} Buckets (${mode}), Summe=${rows.reduce((s, r) => s + r.cost, 0).toFixed(2)}, Modelle=${items.length}${legend.other ? "+weitere" : ""}`,
         )
@@ -1523,15 +1532,12 @@ export default Plugin.define({
               // kantig — gestapelte Flächen bleiben nahtlos.
               const partsList = row.parts.length > 0 ? row.parts : [{ name: CHART_OTHER_NAME, cost: row.cost }]
               const total = row.cost > 0 ? row.cost : 1
-              const colors = new Map(chartLegend().items.map((it) => [it.name, it.color]))
-              const colorOf = (name: string): string =>
-                name === CHART_OTHER_NAME ? CHART_COLOR_OTHER : (colors.get(name) ?? CHART_COLOR_OTHER)
-              const segs: Array<{ name: string; color: string; y: number; h: number }> = []
+              const segs: Array<{ name: string; y: number; h: number }> = []
               {
                 let acc = 0
                 for (let k = 0; k < partsList.length; k++) {
                   const hSeg = k === partsList.length - 1 ? Math.max(barH - acc, 0) : (partsList[k].cost / total) * barH
-                  segs.push({ name: partsList[k].name, color: colorOf(partsList[k].name), y: BASE - acc - hSeg, h: hSeg })
+                  segs.push({ name: partsList[k].name, y: BASE - acc - hSeg, h: hSeg })
                   acc += hSeg
                 }
               }
@@ -1545,7 +1551,9 @@ export default Plugin.define({
                         width={barW}
                         height={Math.max(seg.h, 1)}
                         rx={k() === segs.length - 1 ? (n <= 12 ? 2.5 : 1) : 0}
-                        fill={seg.color}
+                        // Farbe über chartColorOf — im TRACED Füllexpression, so
+                        // folgt sie der Legende live (neue Modelle sofort farbig)
+                        fill={chartColorOf(seg.name)}
                         opacity={chartHover() === i() ? 1 : 0.85}
                       />
                     )}
