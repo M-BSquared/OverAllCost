@@ -16,8 +16,6 @@ import botIcon from "./icons/bot.svg?raw"
 
 import chartIcon from "./icons/chart-column.svg?raw"
 
-
-
 const CURRENCIES = new Set(["USD", "EUR", "GBP", "JPY", "CNY"])
 
 // money ist symbol-vollständig (USD: „$474,65“, EUR: „474,65 €“) - JSX enthält KEIN zusätzliches „$"!
@@ -46,11 +44,7 @@ const moneyFor = (currency: string, locale?: string) => {
 
 }
 
-
-
 type ModelTabSource = "total" | "today" | "week" | "month" | "sessions"
-
-
 
 // Version + Repo — bei jedem Release mit package.json synchron halten.
 
@@ -64,8 +58,6 @@ const CACHE_KEY = "M-BSquared.overall-cost.update-check"
 
 const UPDATE_HINT = "New release available on GitHub — click to open the releases page"
 
-
-
 // Diagnose-Kanal: Window schickt Log-Zeilen an den Main-Prozess; dort landen sie in einer Datei.
 
 const Devlog = Ipc.define({
@@ -76,8 +68,6 @@ const Devlog = Ipc.define({
 
 })
 
-
-
 // Update-Klick: der Main-Prozess öffnet die Freigabe-Seite im Standardbrowser.
 
 const OpenExternal = Ipc.define({
@@ -87,8 +77,6 @@ const OpenExternal = Ipc.define({
   methods: { open: { input: Schema.String } },
 
 })
-
-
 
 // Plugin-Selbstupdate: der Main-Prozess ermittelt über das Server-Inventar
 // das lokale Installationsverzeichnis («source.type "local"») und führt dort
@@ -131,8 +119,6 @@ async function fetchStats(client: unknown, from?: number, to?: number, tools?: "
   return call.call(c, Object.keys(input).length > 0 ? input : undefined)
 
 }
-
-
 
 const css = `
 
@@ -1018,8 +1004,6 @@ const css = `
 
 `
 
-
-
 export default Plugin.define({
 
   icons: { coins: coinsIcon, calendar: calendarIcon, session: sessionIcon, bot: botIcon, chart: chartIcon },
@@ -1290,8 +1274,6 @@ export default Plugin.define({
 
     }
 
-
-
     // Anzeigewahl: "card" (immer Karte), "pill" (immer Pill) oder "auto"
 
     // (Karte bei breitem Fenster, Pill wenn zu schmal für den Chat). Standard: "auto".
@@ -1391,8 +1373,6 @@ export default Plugin.define({
       typeof OPT.numberLocale === "string" && OPT.numberLocale.trim() ? OPT.numberLocale.trim() : undefined
 
     const money = moneyFor(CURRENCY, LOCALE)
-
-
 
     // ─── Update-Check (GitHub-Release, 6 h Cache,halbwegs aufgeräumt) ───
 
@@ -1533,11 +1513,7 @@ const openReleases = () => {
 
     }
 
-
-
     say(`setup startet (id=${ctx.id}, display=${DISPLAY_MODE}, cardStyle=${CARD_STYLE}, currency=${CURRENCY})`)
-
-
 
     // Option "barStats": welche Stats in der LEISTE erscheinen und in welcher Reihenfolge.
 
@@ -1595,8 +1571,6 @@ const openReleases = () => {
 
     }
 
-
-
     const [state, setState] = createSignal<{
 
       total: number
@@ -1619,8 +1593,6 @@ const openReleases = () => {
 
     let firstOkLogged = false
 
-
-
     // Fenster zu schmal? Bei "auto" weicht die Karte dann auf die Pill aus.
 
     const [narrow, setNarrow] = createSignal(window.innerWidth < NARROW_LIMIT)
@@ -1639,13 +1611,9 @@ const openReleases = () => {
 
     window.addEventListener("resize", onResize)
 
-
-
     const useCard = () => DISPLAY_MODE === "card" || (DISPLAY_MODE === "auto" && !narrow())
 
     const usePill = () => DISPLAY_MODE === "pill" || (DISPLAY_MODE === "auto" && narrow())
-
-
 
     // Kosten der aktuell gerouteten Session (USD, inkl. Subagents) - reaktiv aus den Server-Daten.
 
@@ -1664,8 +1632,6 @@ const openReleases = () => {
       return typeof value === "number" ? value : undefined
 
     }
-
-
 
     // Agenten-Rubrik: Subagent-Sessions der aktiven Session zählen, Kosten
 
@@ -1703,13 +1669,37 @@ const openReleases = () => {
 
       if (!session?.id) return undefined
 
-      const data = (session.server as { data?: { session?: { list?: () => Array<SessionRow | undefined> } } } | undefined)
+      const data = (session.server as { data?: { session?: { list?: (input?: unknown) => Array<SessionRow | undefined> } } } | undefined)
 
         ?.data
 
       if (typeof data?.session?.list !== "function") return undefined
 
-      const list = data.session.list() ?? []
+      // TIEFE Seite (limit 500) wie beim Sessions-Panel: der no-args-Default
+
+      // der App wäre «neueste 50» — Sessions mit vielen Subagents hätten in
+
+      // Zeile UND Card dann grob unterschlagene Kosten (Top-Agenten verzerrt).
+
+      // Kein with-args-Support → Fallback ohne Argumente (ältere Laufzeiten).
+
+      let raw: Array<SessionRow | undefined> | undefined
+
+      try {
+
+        raw = data.session.list({ limit: SESSIONS_LIMIT, order: "desc" }) as
+
+          Array<SessionRow | undefined> | undefined
+
+      } catch {
+
+        raw = undefined
+
+      }
+
+      if (raw === undefined || raw === null) raw = data.session.list()
+
+      const list = raw ?? []
 
       const map = new Map<string, AgentRow>()
 
@@ -1756,8 +1746,6 @@ const openReleases = () => {
       return agg ? { count: agg.count, cost: agg.cost, agents: agg.rows.slice(0, 3).map((row) => row.id) } : undefined
 
     }
-
-
 
     // Sessions-Panel (Tab „Sessions"): Main-Sessions (parentID null) mit
 
@@ -1845,8 +1833,6 @@ const openReleases = () => {
 
     }
 
-
-
     const load = async (): Promise<boolean> => {
 
       try {
@@ -1929,8 +1915,6 @@ const openReleases = () => {
 
     }
 
-
-
     void (async () => {
 
       for (let attempt = 0; attempt < 12; attempt += 1) {
@@ -1950,8 +1934,6 @@ const openReleases = () => {
       refreshChartNow()
 
     }, 60_000)
-
-
 
     createKeyed(
 
@@ -1977,11 +1959,7 @@ const openReleases = () => {
 
     )
 
-
-
     ctx.add(Style, css)
-
-
 
     // Ensemble-Körnung: 450 ms Gnadenfrist, während der Frist blendet der
 
@@ -2108,8 +2086,6 @@ const openReleases = () => {
       setModelsRect(undefined)
 
     })
-
-
 
     // ─── Verlaufs-Graph (Heute · Woche · Monat) ───
 
@@ -2249,8 +2225,6 @@ const openReleases = () => {
 
     }
 
-
-
     // Bucket-Grenzen in LOKALER Zeit (DST-sicher über Date-Konstruktion):
 
     // Heute = die letzten 12 Stunden (rollierend, Stunde für Stunde — kann
@@ -2344,8 +2318,6 @@ const openReleases = () => {
       })
 
     }
-
-
 
     // Fenster-Modus: ein stats-Call pro Bucket (from+to). Vergangene Buckets
 
@@ -2779,8 +2751,6 @@ const openReleases = () => {
 
     }
 
-
-
     // Panel-Steuerung. Der Graph ist die «zweite Card LINKS neben der schon
 
     // offenen»: Anker der Wahl ist das offene Modelle-Panel — Hover auf die
@@ -3105,14 +3075,6 @@ const openReleases = () => {
 
     }
 
-    const toggleAgents = (el?: HTMLElement) => {
-
-      if (agentsOpen()) hideAgents()
-
-      else openAgents(el)
-
-    }
-
     // Statistik-Zeile im Modelle-Panel: Periode = dessen aktiver Tab
 
     // (Total fällt auf die zuletzt gewählte Graph-Periode zurück).
@@ -3211,8 +3173,6 @@ const openReleases = () => {
 
     }
 
-
-
     const modelRows = (source: ModelTabSource): Array<{ id: string; cost: number; input: number; output: number }> => {
 
       const data =
@@ -3248,8 +3208,6 @@ const openReleases = () => {
       return [...rows.values()].sort((a, b) => b.cost - a.cost)
 
     }
-
-
 
     // ─── Wiederverwendbare Design-Bausteine ─────────────────────────────────
 
@@ -3361,8 +3319,6 @@ const openReleases = () => {
 
     }
 
-
-
     const PanelTabs = (props: {
 
       tabs: Array<{ id: string; label: string }>
@@ -3401,8 +3357,6 @@ const openReleases = () => {
 
     )
 
-
-
     const ModelPanelTabs = () => (
 
       <PanelTabs
@@ -3426,8 +3380,6 @@ const openReleases = () => {
       />
 
     )
-
-
 
     const ModelPanelList = () => (
 
@@ -3494,8 +3446,6 @@ const openReleases = () => {
       </Show>
 
     )
-
-
 
     // Sessions-Liste (Tab „Sessions"): Main-Sessions, Titel + Tokenzeile
 
@@ -3576,8 +3526,6 @@ const openReleases = () => {
       </Show>
 
     )
-
-
 
     // Agents-Card-Inhalt: Kopfzeile (Agenten + Session-Zähler + Gesamt-Kosten)
 
@@ -3752,8 +3700,6 @@ const openReleases = () => {
 
     )
 
-
-
     // ─── Verlaufs-Graph: Panel-Inhalt (Tabs · SVG · Info-Zeile) ───
 
     const ChartTabs = () => (
@@ -3777,8 +3723,6 @@ const openReleases = () => {
       />
 
     )
-
-
 
     // Der Graph selbst: pures SVG im Panel-Design — Balken = Kosten pro
 
@@ -4058,8 +4002,6 @@ const openReleases = () => {
 
     }
 
-
-
     // Legende: EINE feste Zeile (niemals Umbrechen), max. 3 benannte Modelle
 
     // mit gedämpften Namen (Ellipsis, Vollname im Tooltip) — ausgeblendete
@@ -4138,8 +4080,6 @@ const openReleases = () => {
 
     }
 
-
-
     const ChartInfo = () => {
 
       // Signale INNERHALB der reaktiven Ausdrücke lesen (kein Einfrieren).
@@ -4181,8 +4121,6 @@ const openReleases = () => {
       return <div class="overall-costs-chart-info">{detail()}</div>
 
     }
-
-
 
     const ChartBody = () => (
 
@@ -4254,11 +4192,7 @@ const openReleases = () => {
 
     )
 
-
-
     // inline=true: Panel als Kind im Popup. sonst: Panel per Portal über dem Element.
-
-
 
     // Deterministisches Geometrie-Tracking: die Maus bleibt in der Union ALLER
 
@@ -4397,8 +4331,6 @@ const openReleases = () => {
 
     )
 
-
-
     // Der Karteninhalt; von der festen Karte und vom Pill-Popup „benutzta".
 
     // inline=true (Popup): Hover über Today öffnet das CSS-verankerte Panel.
@@ -4491,8 +4423,6 @@ const openReleases = () => {
 
     const hasVisibleStats = (): boolean => visibleStats().length > 0 || updateAvail() !== undefined
 
-
-
     // Hover-Anker: die Periodenzeilen öffnen das Modell-Panel auf dem
 
     // passenden Tab; die Session-Zeile öffnet das Sessions-Panel — nur mit
@@ -4512,8 +4442,6 @@ const openReleases = () => {
       ...(SESSION_PANEL ? { session: "sessions" as ModelTabSource } : {}),
 
     }
-
-
 
     function CardRows(props: { inline?: boolean; showUpdate?: boolean } = {}) {
 
@@ -4593,7 +4521,7 @@ const openReleases = () => {
 
                       onMouseEnter: (event: MouseEvent) => peekAgents(event.currentTarget as HTMLElement),
 
-                      onClick: (event: MouseEvent) => toggleAgents(event.currentTarget as HTMLElement),
+                      onClick: (event: MouseEvent) => peekAgents(event.currentTarget as HTMLElement),
 
                     }
 
@@ -4680,8 +4608,6 @@ const openReleases = () => {
 
     }
 
-
-
     // Pill-Klick: dieselbe Table-Card als Popup — über ein Solid-Portal direkt in
 
     // document.body gerendert, damit "fixed" wirklich unten rechts gilt (kein Dialog-
@@ -4751,8 +4677,6 @@ const openReleases = () => {
       setPopupOpen(false)
 
     })
-
-
 
     // Feste Karte unten rechts - nur im "card"-Modus oder bei breitem Fenster ("auto").
 
@@ -4924,8 +4848,6 @@ const openReleases = () => {
 
     )
 
-
-
     // Pill über dem Composer - im "pill"-Modus oder wenn das Fenster zu schmal ist ("auto").
 
     ctx.add(ComposerPill, () => {
@@ -4965,8 +4887,6 @@ const openReleases = () => {
       }
 
     })
-
-
 
     // Popup-Renderplatz im Pill-Modus (schmales Fenster): der window.bottom-Slot
 
@@ -5060,11 +4980,7 @@ const openReleases = () => {
 
     )
 
-
-
     say("setup fertig (Karte/Pill/Auto-Regeln beigetragen)")
-
-
 
     // DOM-Messung: welche Karte liegt wo?
 
@@ -5129,8 +5045,6 @@ const openReleases = () => {
       }
 
     }
-
-
 
     onCleanup(() => window.removeEventListener("resize", onResize))
 
@@ -5246,8 +5160,6 @@ const openReleases = () => {
 
     })
 
-
-
     // Ohne "debug": true keine Diagnose-Schreibvorgänge.
 
     if (((ctx.options ?? {}) as { debug?: boolean }).debug !== true) return
@@ -5255,8 +5167,6 @@ const openReleases = () => {
     const EVAL_LOG = "/tmp/opencode/overall-costs-eval.log"
 
     const WINDOW_LOG = "/tmp/opencode/overall-costs-window.log"
-
-
 
     try {
 
@@ -5272,8 +5182,6 @@ const openReleases = () => {
 
     }
 
-
-
     try {
 
       import("node:fs").then((fs) => {
@@ -5287,8 +5195,6 @@ const openReleases = () => {
       /* ignore */
 
     }
-
-
 
     ctx.provide(Devlog, {
 
