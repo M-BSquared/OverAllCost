@@ -77,11 +77,20 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
   amounts. The panel shows the top-N models by cost plus a muted `+ n more models` row. With
   **`"sessionPanel": true`**, hovering the **Session** row additionally opens a **Sessions panel** — the top
   conversations by cost (title, `in/out` token line, amount) from the reactive session list, no extra queries.
-- **Agents card** — hover the **Agents** row (peek) or click it (toggle): a slim card opens beside the bar
-  listing **each agent of the current session with its cost and tokens** — agent name, `in/out` tokens and
-  session count as sub-line, amount on the right, a header row with totals. It draws from the same data
-  source as the Agents row itself (row and card cannot disagree) and joins the panel/chart ensemble:
-  grace period, soft fade, Escape/outside-click close. On by default; `"agentsPanel": false` disables it.
+- **Agents card** — hover the **Agents** row (peek) or click it (toggle): a slim card opens right above the
+  Agents group of the bar (beside an open panel/chart it shifts left) listing **each agent of the current
+  session with its cost and tokens** — agent name, `in/out` tokens and session count as sub-line, amount on
+  the right, a header row with totals. It draws from the same data source as the Agents row itself (row and
+  card cannot disagree) and joins the panel/chart ensemble: grace period, soft fade, Escape/outside-click
+  close. On by default; `"agentsPanel": false` disables it.
+
+  **Hover or click the «Agents» row → the slim Agents card opens above the bar** (header with sessions and
+  total, per-agent rows sorted by cost):
+
+  ![Agents card above the Costs bar — header «Agents (9) · $269.93», rows for plugins ($101.30, in 71.7M ·
+  out 53k), mavlink ($99.33), gui ($25.82, ran 2×), doc ($17.40) and review ($11.35) with `in/out` token
+  lines and right-aligned amounts; the strip below shows the bar's Session and Agents
+  groups](docs/screenshot-agents-card.png)
 - **History chart** — no button in the bar at all. Hover **Today**, **Week** or **Month** (the model panel opens
   as usual) and use the **Stats** row below the model list (chart icon + label, a plain panel row with separator):
   **hover** it and the chart card peeks open **to the left of the model panel**, **click** to toggle it. Both
@@ -317,7 +326,7 @@ plus `~/.config/opencode/cli.json` (cli wins). Default display of the bar:
 | `chart` | `true` \| `"buttons"` \| `"header"` \| `false` | `true` | History chart for Today/Week/Month — hourly bars over the **last 12 hours** (Today, rolling) or daily bars (Week/Month), dashed steps line, period tabs, **model-coloured stacked bars** with a % legend. `true` = **no bar buttons**; the model panel (row hover) carries a **Stats** row **below the model list** — hover peeks the chart card to its left, click pins it. `"buttons"` = always-visible row buttons; `"header"` = one button next to the **Costs** title; `false` = off |
 | `updateCheck` | `true` \| `false` | `true` | Check GitHub once per session (cached 6 h) for a newer release → adds a `⬆ Update` row at the end of the bar / popup / TUI footer; clicking it opens the releases page. disable with `false` |
 | `sessionPanel` | `true` \| `false` | `false` | Off by default — enable to make hovering the **Session** row open a **Sessions panel**: the most expensive conversations (title, `in/out` tokens, amount) from the reactive session list, newest 500 sessions scanned. No panel entry in the tab row; it only appears on that hover |
-| `agentsPanel` | `true` \| `false` | `true` | Hover (peek) or click (toggle) on the **Agents** row opens a slim **agents card** beside the bar: per-agent cost and `in/out` tokens of the current session's subagents, header totals, `+ n more agents` overflow row — same ensemble behaviour as model panel and chart |
+| `agentsPanel` | `true` \| `false` | `true` | Hover (peek) or click (toggle) on the **Agents** row opens a slim **agents card** right above the Agents group of the bar: per-agent cost and `in/out` tokens of the current session's subagents, header totals, `+ n more agents` overflow row — same ensemble behaviour as model panel and chart |
 | `debug` | `true` \| `false` | `false` | **Dev:** enables the `M-BSquared.overall-cost.devlog` diagnostics channel |
 | `debugShot` | `total` \| `week` \| `month` \| `today` | — | **Dev:** opens the model panel automatically 4 s after startup (anchored to the head, stays open) — handy to capture screenshots without a mouse |
 

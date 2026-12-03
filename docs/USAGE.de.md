@@ -245,13 +245,25 @@ wird nur, was abweichen soll.
   werden gescannt, null Extra-Abfragen (Liste kommt reaktiv vom Server);
   kein eigener Tab in der Tab-Zeile — das Panel erscheint nur bei dem Hover.
 - **Agents-Card (schmal, Standard an)**: Hover über die **Agents-Zeile**
-  (oder Klick) öffnet eine schmale Card links neben Karte/Panel/Graph —
-  JE Agent der aktiven Session: Name, Tokenzeile (`in/out`, bei mehreren
-  Sitzungen mit Zähler), Kosten rechts; die Kopfzeile summiert Sitzungen
-  und Gesamtkosten. Quelle ist dieselbe wie bei der Agents-Zeile — Card
-  und Zeile können nicht auseinanderlaufen. Die Card teilt das Ensemble-
-  Verhalten von Panel und Graph (Gnadenfrist, Fade, Escape/Außen-Klick).
+  (oder Klick) öffnet eine schmale Card direkt über der Agents-Gruppe
+  der Leiste — neben einem offenen Modelle-Panel bzw. Graph rückt sie
+  links davon. JE Agent der aktiven Session: Name, Tokenzeile
+  (`in/out`, bei mehreren Sitzungen mit Zähler), Kosten rechts; die
+  Kopfzeile summiert Sitzungen und Gesamtkosten. Quelle ist dieselbe
+  wie bei der Agents-Zeile — Card und Zeile können nicht
+  auseinanderlaufen. Die Card teilt das Ensemble-Verhalten von Panel
+  und Graph (Gnadenfrist, Fade, Escape/Außen-Klick).
   `"agentsPanel": false` stellt sie ab.
+
+  **Hover/Klick auf die „Agents"-Zeile → die schmale Card öffnet über der
+  Leiste** (Kopf mit Session-Zähler und Gesamtsumme, Agent-Zeilen nach
+  Kosten sortiert):
+
+  ![Agents-Card über der Kosten-Leiste — Kopf „Agents (9) · $269,93",
+  darunter Zeilen für plugins ($101,30, in 71,7M · out 53k), mavlink
+  ($99,33), gui ($25,82, 2×), doc ($17,40) und review ($11,35) mit
+  in/out-Tokenzeilen und rechtsbündigen Beträgen; unten die Session- und
+  Agents-Gruppen der Leiste](screenshot-agents-card.png)
 - **Verlaufs-Graph (Heute · Woche · Monat)**: Kein Button in der Bar — die
   Statistik-Zeile (Graph-Symbol + „Statistik") sitzt UNTER der Modell-Liste
   am Ende des Modelle-Panels. Hover zeigt die Graph-Card als Peek LINKS
