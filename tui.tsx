@@ -1,9 +1,10 @@
 import { Plugin } from "@opencode/plugin/tui"
+import { VERSION } from "./src/version"
 
 const CURRENCIES = new Set(["USD", "EUR", "GBP", "JPY", "CNY"])
 
-// Update-Hinweis: GitHub-Release prüfen. Bei jedem Release mit package.json synchron halten.
-const VERSION = "1.5.0"
+// Update-Hinweis: GitHub-Release prüfen (Version aus src/version.ts).
+
 const LATEST_API = "https://api.github.com/repos/M-BSquared/OverAllCost/releases/latest"
 const semver = (text: string): [number, number, number] | undefined => {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(text ?? "").trim())

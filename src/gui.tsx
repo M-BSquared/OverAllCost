@@ -1,3 +1,4 @@
+import { VERSION } from "./version"
 import { Schema } from "effect"
 
 import { ComposerPill, createKeyed, Ipc, Plugin, Slot, Style } from "@opencode/plugin/gui"
@@ -48,7 +49,7 @@ type ModelTabSource = "total" | "today" | "week" | "month" | "sessions"
 
 // Version + Repo — bei jedem Release mit package.json synchron halten.
 
-const VERSION = "1.6.4"
+
 
 const RELEASE_URL = "https://github.com/M-BSquared/OverAllCost/releases/latest"
 
