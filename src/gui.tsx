@@ -4964,6 +4964,8 @@ const openReleases = () => {
 
             </Portal>
 
+          </Show>
+
           <Show when={agentsOpen() && agentsRect()}>
 
             <Portal>
@@ -4994,7 +4996,7 @@ const openReleases = () => {
 
             </Portal>
 
-          </Show>          </Show>
+          </Show>
 
                 </>
 
