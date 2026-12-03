@@ -2047,6 +2047,8 @@ const openReleases = () => {
 
       window.setTimeout(() => measure("open"), 250)
 
+      scheduleOverlapCheck("panel")
+
       setModelsOpen(true)
 
     }
@@ -2809,6 +2811,32 @@ const openReleases = () => {
 
       document.querySelector(".overall-costs-models:not(.overall-costs-chart):not(.overall-costs-agents)") as HTMLElement | null
 
+    // Keine Card überdeckt eine andere: reicht der Platz links nicht mehr
+
+    // (schmale Fenster), weicht die Agents-Card — der frisch angeforderte
+
+    // Graph gewinnt, statt in sie hinein zu ragen. Ohne offene Agents-Card
+
+    // greift der Fensterkanten-Clamp (8 px).
+
+    const placeChartLeft = (base: number): number => {
+
+      let left = base - agentsShift()
+
+      if (left < 8 && agentsOpen()) {
+
+        say("chart: kein Platz links neben der Agents-Card — sie schließt")
+
+        hideAgents()
+
+        left = base
+
+      }
+
+      return Math.max(8, left)
+
+    }
+
     const chartAnchor = (period: ChartPeriod, el?: HTMLElement): boolean => {
 
       // 1) Anker der Wahl: das offene Modelle-Panel — Graph LINKS daneben,
@@ -2821,7 +2849,7 @@ const openReleases = () => {
 
       if (pr) {
 
-        const left = Math.max(8, pr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP - agentsShift())
+        const left = placeChartLeft(pr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP)
 
         if (pr.bottom - pr.top >= CHART_HEIGHT_EST) {
 
@@ -2853,11 +2881,11 @@ const openReleases = () => {
 
       } else if (cr.bottom - cr.top >= CHART_HEIGHT_EST) {
 
-        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP - agentsShift()), top: cr.top, bottom: null, flushBottom: cr.bottom, anchorLeft: cr.left })
+        setChartRect({ left: placeChartLeft(cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP), top: cr.top, bottom: null, flushBottom: cr.bottom, anchorLeft: cr.left })
 
       } else {
 
-        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP - agentsShift()), top: null, bottom: window.innerHeight - cr.bottom, flushBottom: cr.bottom, anchorLeft: cr.left })
+        setChartRect({ left: placeChartLeft(cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP), top: null, bottom: window.innerHeight - cr.bottom, flushBottom: cr.bottom, anchorLeft: cr.left })
 
       }
 
@@ -2887,7 +2915,7 @@ const openReleases = () => {
 
       if (rect.anchorLeft !== undefined) {
 
-        left = Math.max(8, rect.anchorLeft - chartCardWidth(chartNominalCount(chartPeriod())) - CHART_GAP - agentsShift())
+        left = placeChartLeft(rect.anchorLeft - chartCardWidth(chartNominalCount(chartPeriod())) - CHART_GAP)
 
       }
 
@@ -2914,6 +2942,8 @@ const openReleases = () => {
       if (left !== rect.left || top !== rect.top || bottom !== rect.bottom) {
 
         setChartRect({ ...rect, left, top, bottom })
+
+        scheduleOverlapCheck("graph-fix")
 
       }
 
@@ -2946,6 +2976,8 @@ const openReleases = () => {
       // Größenänderung — hier sofort mit der echten Größe nachjustieren.
 
       queueMicrotask(fixChartAnchor)
+
+      scheduleOverlapCheck("graph")
 
     }
 
@@ -3001,9 +3033,17 @@ const openReleases = () => {
 
         const cr = chartRect()!
 
-        const left = Math.max(8, cr.left - AGENTS_WIDTH - CHART_GAP)
+        const raw = cr.left - AGENTS_WIDTH - CHART_GAP
 
-        setAgentsRect(cr.top !== null ? { left, top: cr.top, bottom: null } : { left, top: null, bottom: cr.bottom })
+        if (raw < 8) {
+
+          say("agents: kein Platz links neben dem Graph — verweigert")
+
+          return false
+
+        }
+
+        setAgentsRect(cr.top !== null ? { left: raw, top: cr.top, bottom: null } : { left: raw, top: null, bottom: cr.bottom })
 
         return true
 
@@ -3015,7 +3055,17 @@ const openReleases = () => {
 
       if (pr) {
 
-        setAgentsRect({ left: Math.max(8, pr.left - AGENTS_WIDTH - CHART_GAP), top: null, bottom: Math.max(8, window.innerHeight - pr.bottom) })
+        const raw = pr.left - AGENTS_WIDTH - CHART_GAP
+
+        if (raw < 8) {
+
+          say("agents: kein Platz links neben dem Panel — verweigert")
+
+          return false
+
+        }
+
+        setAgentsRect({ left: raw, top: null, bottom: Math.max(8, window.innerHeight - pr.bottom) })
 
         return true
 
@@ -3031,7 +3081,17 @@ const openReleases = () => {
 
       if (!cr) return false
 
-      setAgentsRect({ left: Math.max(8, cr.left - AGENTS_WIDTH - CHART_GAP), top: null, bottom: Math.max(8, window.innerHeight - cr.bottom) })
+      const raw = cr.left - AGENTS_WIDTH - CHART_GAP
+
+      if (raw < 8) {
+
+        say("agents: kein Platz links neben der Karte — verweigert")
+
+        return false
+
+      }
+
+      setAgentsRect({ left: raw, top: null, bottom: Math.max(8, window.innerHeight - cr.bottom) })
 
       return true
 
@@ -3053,6 +3113,8 @@ const openReleases = () => {
 
       say("agents: öffnen")
 
+      scheduleOverlapCheck("agents")
+
     }
 
     const hideAgents = () => {
@@ -3072,6 +3134,80 @@ const openReleases = () => {
       if (agentsOpen()) return
 
       openAgents(el)
+
+    }
+
+    // ─── Überdeckungs-Wächter ───
+
+    // Invariante: keine offene Card überdeckt eine andere (Karte, Panel,
+
+    // Graph, Agents-Card). Nach jedem Öffnen/Neu-Verankern werden alle
+
+    // sichtbaren Cards aus dem echten Layout gemessen und paarweise
+
+    // geschnitten; Befunde landen bei "debug": true im Devlog — sonst
+
+    // stumm (der Check selbst ist billig).
+
+    const checkCardOverlaps = (label: string) => {
+
+      const boxes: Array<{ name: string; r: DOMRect }> = []
+
+      const gather = (selector: string, name: string) => {
+
+        const el = document.querySelector(selector) as HTMLElement | null
+
+        if (!el) return
+
+        const r = el.getBoundingClientRect()
+
+        if (r.width > 0 && r.height > 0) boxes.push({ name, r })
+
+      }
+
+      gather(".overall-costs-card", "Karte")
+
+      gather(".overall-costs-models:not(.overall-costs-chart):not(.overall-costs-agents)", "Panel")
+
+      gather(".overall-costs-chart", "Graph")
+
+      gather(".overall-costs-agents", "Agents")
+
+      for (let i = 0; i < boxes.length; i++) {
+
+        for (let j = i + 1; j < boxes.length; j++) {
+
+          const a = boxes[i].r
+
+          const b = boxes[j].r
+
+          const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+
+          const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+
+          if (ox > 1 && oy > 1) {
+
+            say(
+
+              `Überdeckung[${label}]: ${boxes[i].name} ↔ ${boxes[j].name} (${Math.round(ox)}×${Math.round(oy)} px)` +
+
+                " | Karten: " + boxes.map((box) => `${box.name}@${Math.round(box.r.left)},${Math.round(box.r.top)}`).join(" "),
+
+            )
+
+          }
+
+        }
+
+      }
+
+    }
+
+    const scheduleOverlapCheck = (label: string) => {
+
+      // Cards mounten einige Frames nach dem Signal — erst danach messen.
+
+      window.setTimeout(() => checkCardOverlaps(label), 90)
 
     }
 
