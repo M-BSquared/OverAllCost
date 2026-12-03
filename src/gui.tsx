@@ -48,7 +48,7 @@ type ModelTabSource = "total" | "today" | "week" | "month" | "sessions"
 
 // Version + Repo — bei jedem Release mit package.json synchron halten.
 
-const VERSION = "1.6.3"
+const VERSION = "1.6.4"
 
 const RELEASE_URL = "https://github.com/M-BSquared/OverAllCost/releases/latest"
 
