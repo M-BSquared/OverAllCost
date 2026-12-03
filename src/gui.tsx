@@ -1936,6 +1936,22 @@ const openReleases = () => {
 
     }, 60_000)
 
+    // Verlauf-Tempo: der OFFENE Graph folgt live — der laufende Bucket (z. B.
+
+    // «Heute» im Wochenverlauf, die laufende Stunde im Heute-Verlauf) kommt alle
+
+    // 15 s frisch statt erst nach 60 s: genau 1 Abfrage pro Takt, abgeschlossene
+
+    // Buckets aendern sich nie und kommen aus dem Session-Cache. Bei geschlossener
+
+    // Card ist refreshChartNow ein No-op, der Takt kostet dann nichts.
+
+    setInterval(() => {
+
+      refreshChartNow()
+
+    }, 15_000)
+
     createKeyed(
 
       () => ctx.servers.get("sidecar")?.data,
