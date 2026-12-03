@@ -3027,6 +3027,30 @@ const openReleases = () => {
 
     const agentsAnchor = (el?: HTMLElement): boolean => {
 
+      // 0) BAR-Leiste: fensterbreit (CSS width:100%) — eine «linke
+
+      //    Karten-Kante» gibt es dort nicht. Die Card öffnet ÜBER der
+
+      //    Agents-Zeile, wie das Modell-Panel über seinen Gruppen
+
+      //    (12 px Luft über der Zeilen-Oberkante, an der Zeile links
+
+      //    ausgerichtet, am Fensterrand eingedämmt).
+
+      const barCard = el?.closest?.(".overall-costs-card") as HTMLElement | null
+
+      if (barCard?.classList.contains("overall-costs-card--bar") && el) {
+
+        const r = el.getBoundingClientRect()
+
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - AGENTS_WIDTH))
+
+        setAgentsRect({ left, top: null, bottom: Math.max(8, window.innerHeight - r.top + 12) })
+
+        return true
+
+      }
+
       // 1) Graph offen: links der Graph-Card — deren top/bottom übernehmen.
 
       if (chartOpen() && chartRect()) {
@@ -3071,7 +3095,7 @@ const openReleases = () => {
 
       }
 
-      // 3) Frei: links der Karte (Bar-Card oder Popup), Unterkanten bündig.
+      // 3) Popup/Table-Card: links der Karten-Kante, Unterkanten bündig.
 
       const card = el?.closest?.(".overall-costs-card") as HTMLElement | null
 
