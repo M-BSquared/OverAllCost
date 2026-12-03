@@ -2031,7 +2031,11 @@ const openReleases = () => {
 
       disarmHide()
 
-      setModelsTab(tab)
+      // switchModelsTab synchronisiert einen OFFENEN Graphen mit auf den Tab
+
+      // (Tab-Klick wie Zeilen-Hover) — siehe switchChartPeriod/syncChartToTab.
+
+      switchModelsTab(tab)
 
       if (inline) {
 
@@ -3167,6 +3171,44 @@ const openReleases = () => {
 
       void loadPeriod(period, true)
 
+      // Bidirektionale Synchronisation: ein Tab-Klick IM Graph zieht das
+
+      // Modell-Panel auf dieselbe Periode mit — das Modell-Listing darunter
+
+      // folgt sofort. Chart-Tabs sind immer Perioden, Total/Sessions koennen
+
+      // hier nicht auftreten.
+
+      setModelsTab(period)
+
+    }
+
+    // Panel-Tab → Graph: ein OFFENER Graph folgt dem aktiven Tab des Modell-
+
+    // Panels — bei Tab-Klick UND beim Zeilen-Hover (Heute/Woche/Monat über
+
+    // die Karten-Zeilen). Total und Sessions haben kein Graph-Äquivalent:
+
+    // der Graph behält dann seine zuletzt gewählte Periode.
+
+    const syncChartToTab = (tab: ModelTabSource) => {
+
+      if (!chartOpen()) return
+
+      if (tab !== "today" && tab !== "week" && tab !== "month") return
+
+      if (chartPeriod() === tab) return
+
+      switchChartPeriod(tab)
+
+    }
+
+    const switchModelsTab = (tab: ModelTabSource) => {
+
+      setModelsTab(tab)
+
+      syncChartToTab(tab)
+
     }
 
 
@@ -3379,7 +3421,7 @@ const openReleases = () => {
 
         active={() => modelsTab()}
 
-        onSelect={(id) => setModelsTab(id as ModelTabSource)}
+        onSelect={(id) => switchModelsTab(id as ModelTabSource)}
 
       />
 

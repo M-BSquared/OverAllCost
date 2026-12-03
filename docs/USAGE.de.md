@@ -157,7 +157,13 @@ wird nur, was abweichen soll.
     nie; der Hover über einem Balken reiht zusätzlich sein
     meistgenutztes Modell mit Anteil in die Info-Zeile. Tabs
     oben schalten zwischen Heute/Woche/Monat um, Hover über einem Balken
-    zeigt unten seinen Zeitraum, Kosten und Schritte.
+    zeigt unten seinen Zeitraum, Kosten und Schritte. Graph und Modell-
+    Panel sind **tab-synchron, in beide Richtungen**: Wechselt du den
+    Panel-Tab (Klick oder Hover über eine andere Zeile), übernimmt ein
+    offener Graph die Periode sofort; Klick auf einen Graph-Tab stellt
+    auch das Panel mit um — beide Cards zeigen damit immer dieselbe
+    Periode. „Total" und „Sessions" haben kein Graph-Äquivalent: Der
+    Graph behält dann seine zuletzt gewählte Periode.
     Die Daten werden beim Öffnen geholt (ein kleiner stats-Call pro Bucket,
     `tools:"none"`), abgeschlossene Buckets bleiben für die Session gecacht,
     Woche und Monat teilen ihre Tages-Buckets; ältere OpenCode-Server ohne

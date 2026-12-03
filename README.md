@@ -97,7 +97,10 @@ All screenshots are real captures from a running setup (USD, right-aligned bar).
   legend** below the chart names the top
   models with their **share in %** (long names ellipsize, a `+n` chip reveals the rest via tooltip) — it never
   wraps or shifts the card layout. Hovering a bar adds its top model with its share to the footer line. Tabs switch
-  periods, hovering a bar shows its exact cost and step count in the footer line. Data is fetched on open —
+  periods, hovering a bar shows its exact cost and step count in the footer line. The chart and the model panel are
+  **tab-synced, both ways**: switching the panel's tab — by click or by hovering another row — moves an open chart
+  to the same period, and clicking a chart tab switches the panel's tab along, so both cards always show the same
+  period; **Total**/**Sessions** have no chart equivalent and leave the chart on its current period. Data is fetched on open —
   one tiny local stats call per bucket (`tools: "none"`), completed buckets stay cached for the session and
   Week/Month share their day buckets; older servers without windowed stats fall back to cumulative differences
   automatically. While the card is open it stays **just-in-time current**: refreshed right after every finished
