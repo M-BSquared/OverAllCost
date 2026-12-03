@@ -828,6 +828,24 @@ const css = `
 
 }
 
+/* Agents-Card: schmale Ausprägung des Floating-Panels — die feste Breite
+
+   (240 px) kommt inline wie beim Graph (border-box); die Kopfzeile trägt
+
+   eine Trennkante wie die Tab-Zeile des Modell-Panels. */
+
+.overall-costs-agents {
+
+  box-sizing: border-box;
+
+}
+
+.overall-costs-agents-head {
+
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+}
+
 .overall-costs-chart {
 
   min-width: 260px;
@@ -1024,6 +1042,8 @@ export default Plugin.define({
 
       "costs.agents": "Agents",
 
+      "costs.agents.more": "more agents",
+
       "costs.sessions.more": "more sessions",
 
       "costs.sessions.unnamed": "(untitled)",
@@ -1063,6 +1083,8 @@ export default Plugin.define({
       "costs.session": "Session",
 
       "costs.agents": "Agenten",
+
+      "costs.agents.more": "weitere Agenten",
 
       "costs.sessions.more": "weitere Sessions",
 
@@ -1104,6 +1126,8 @@ export default Plugin.define({
 
       "costs.agents": "Agents",
 
+      "costs.agents.more": "plus d'agents",
+
       "costs.sessions.more": "plus de sessions",
 
       "costs.sessions.unnamed": "(sans titre)",
@@ -1143,6 +1167,8 @@ export default Plugin.define({
       "costs.session": "Sesión",
 
       "costs.agents": "Agentes",
+
+      "costs.agents.more": "más agentes",
 
       "costs.sessions.more": "más sesiones",
 
@@ -1201,6 +1227,8 @@ export default Plugin.define({
       updateCheck?: boolean
 
       sessionPanel?: boolean
+
+      agentsPanel?: boolean
 
       chart?: boolean | string
 
@@ -1321,6 +1349,18 @@ export default Plugin.define({
     // Konversationen auf (kein eigener Tab in der Tab-Zeile).
 
     const SESSION_PANEL = OPT.sessionPanel === true
+
+    // Agents-Card: schmale Floating-Card mit Kosten und Tokens JE Agent der
+
+    // aktiven Session. Hover über die Agents-Zeile zeigt sie (Peek), Klick
+
+    // schaltet auf/zu — dasselbe Ensemble-Verhalten wie der Verlaufs-Graph.
+
+    // Standard AN ("agentsPanel": false stellt sie ab) — im Unterschied zum
+
+    // Sessions-Panel, das bewusst opt-in ist.
+
+    const AGENTS_PANEL = OPT.agentsPanel !== false
 
     const fmtTokCompact = (n: number): string => {
 
@@ -1593,6 +1633,8 @@ const openReleases = () => {
 
       hideChart()
 
+      hideAgents()
+
     }
 
     window.addEventListener("resize", onResize)
@@ -1625,7 +1667,13 @@ const openReleases = () => {
 
 
 
-    // Agenten-Rubrik: Subagent-Sessions der aktiven Session zählen und ihre Kosten summieren.
+    // Agenten-Rubrik: Subagent-Sessions der aktiven Session zählen, Kosten
+
+    // summieren und JE Agent gruppieren (Kosten + Tokens + Session-Zähler) —
+
+    // EINE Datenquelle für den Zeilenwert (rowValue/rowVisible) UND die
+
+    // Agents-Card; deren Summen können so nicht auseinanderlaufen.
 
     type SessionRow = {
 
@@ -1645,7 +1693,9 @@ const openReleases = () => {
 
     }
 
-    const agentStats = (): { count: number; cost: number; agents: string[] } | undefined => {
+    type AgentRow = { id: string; cost: number; input: number; output: number; count: number }
+
+    const agentRows = (): { rows: Array<AgentRow>; count: number; cost: number } | undefined => {
 
       const session = (ctx.sessions as { current?: () => { id: string; projectID?: string; server?: { data?: unknown } } | undefined })
 
@@ -1661,11 +1711,11 @@ const openReleases = () => {
 
       const list = data.session.list() ?? []
 
+      const map = new Map<string, AgentRow>()
+
       let count = 0
 
       let cost = 0
-
-      const agents: string[] = []
 
       for (const row of list) {
 
@@ -1675,13 +1725,35 @@ const openReleases = () => {
 
         count += 1
 
-        if (typeof row.cost === "number") cost += row.cost
+        const rowCost = typeof row.cost === "number" ? row.cost : 0
 
-        if (row.agent && count <= 3) agents.push(row.agent)
+        cost += rowCost
+
+        const id = typeof row.agent === "string" && row.agent ? row.agent : "?"
+
+        const entry = map.get(id) ?? { id, cost: 0, input: 0, output: 0, count: 0 }
+
+        entry.count += 1
+
+        entry.cost += rowCost
+
+        entry.input += typeof row.tokens?.input === "number" ? row.tokens.input : 0
+
+        entry.output += typeof row.tokens?.output === "number" ? row.tokens.output : 0
+
+        map.set(id, entry)
 
       }
 
-      return { count, cost, agents }
+      return { rows: [...map.values()].sort((a, b) => b.cost - a.cost), count, cost }
+
+    }
+
+    const agentStats = (): { count: number; cost: number; agents: string[] } | undefined => {
+
+      const agg = agentRows()
+
+      return agg ? { count: agg.count, cost: agg.cost, agents: agg.rows.slice(0, 3).map((row) => row.id) } : undefined
 
     }
 
@@ -2016,6 +2088,8 @@ const openReleases = () => {
         setModelsRect(undefined)
 
         if (chartOpen()) hideChart()
+
+        if (agentsOpen()) hideAgents()
 
       }, PANEL_GRACE_MS)
 
@@ -2759,7 +2833,7 @@ const openReleases = () => {
 
     const modelsPanelEl = (): HTMLElement | null =>
 
-      document.querySelector(".overall-costs-models:not(.overall-costs-chart)") as HTMLElement | null
+      document.querySelector(".overall-costs-models:not(.overall-costs-chart):not(.overall-costs-agents)") as HTMLElement | null
 
     const chartAnchor = (period: ChartPeriod, el?: HTMLElement): boolean => {
 
@@ -2773,7 +2847,7 @@ const openReleases = () => {
 
       if (pr) {
 
-        const left = Math.max(8, pr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP)
+        const left = Math.max(8, pr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP - agentsShift())
 
         if (pr.bottom - pr.top >= CHART_HEIGHT_EST) {
 
@@ -2805,11 +2879,11 @@ const openReleases = () => {
 
       } else if (cr.bottom - cr.top >= CHART_HEIGHT_EST) {
 
-        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP), top: cr.top, bottom: null, flushBottom: cr.bottom, anchorLeft: cr.left })
+        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP - agentsShift()), top: cr.top, bottom: null, flushBottom: cr.bottom, anchorLeft: cr.left })
 
       } else {
 
-        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP), top: null, bottom: window.innerHeight - cr.bottom, flushBottom: cr.bottom, anchorLeft: cr.left })
+        setChartRect({ left: Math.max(8, cr.left - chartCardWidth(chartNominalCount(period)) - CHART_GAP - agentsShift()), top: null, bottom: window.innerHeight - cr.bottom, flushBottom: cr.bottom, anchorLeft: cr.left })
 
       }
 
@@ -2839,7 +2913,7 @@ const openReleases = () => {
 
       if (rect.anchorLeft !== undefined) {
 
-        left = Math.max(8, rect.anchorLeft - chartCardWidth(chartNominalCount(chartPeriod())) - CHART_GAP)
+        left = Math.max(8, rect.anchorLeft - chartCardWidth(chartNominalCount(chartPeriod())) - CHART_GAP - agentsShift())
 
       }
 
@@ -2910,6 +2984,128 @@ const openReleases = () => {
       setChartHover(-1)
 
       chartObserver?.disconnect()
+
+      // An der Graph-Kante verankerte Agents-Card neu verankern (Panel/Karte),
+
+      // damit keine Lücke zurückbleibt.
+
+      if (agentsOpen()) agentsAnchor()
+
+    }
+
+    // ─── Agents-Card (schmal): Kosten + Tokens je Agent ───
+
+    // Hover ueber die Agents-Zeile zeigt sie als Peek LINKS der offenen Cards
+
+    // (Graph → Modelle-Panel → Karte), Klick schaltet auf/zu. Sie teilt das
+
+    // Ensemble-Verhalten (450 ms Gnadenfrist, Fade) und die Bausteine
+
+    // (FloatCard, Zeilen-Klassen) mit Panel und Graph.
+
+    const AGENTS_WIDTH = 240
+
+    const [agentsOpen, setAgentsOpen] = createSignal(false)
+
+    const [agentsRect, setAgentsRect] = createSignal<
+
+      { left: number; top: number | null; bottom: number | null } | undefined
+
+    >(undefined)
+
+    // Platzbedarf der Agents-Card: der Graph rückt beim eigenen Öffnen um
+
+    // diese Breite weiter nach links, damit beide nebeneinander Platz haben.
+
+    const agentsShift = (): number => (agentsOpen() ? AGENTS_WIDTH + CHART_GAP : 0)
+
+    const agentsAnchor = (el?: HTMLElement): boolean => {
+
+      // 1) Graph offen: links der Graph-Card — deren top/bottom übernehmen.
+
+      if (chartOpen() && chartRect()) {
+
+        const cr = chartRect()!
+
+        const left = Math.max(8, cr.left - AGENTS_WIDTH - CHART_GAP)
+
+        setAgentsRect(cr.top !== null ? { left, top: cr.top, bottom: null } : { left, top: null, bottom: cr.bottom })
+
+        return true
+
+      }
+
+      // 2) Modelle-Panel offen: links davon, Unterkanten bündig (wächst nach oben).
+
+      const pr = modelsPanelEl()?.getBoundingClientRect()
+
+      if (pr) {
+
+        setAgentsRect({ left: Math.max(8, pr.left - AGENTS_WIDTH - CHART_GAP), top: null, bottom: Math.max(8, window.innerHeight - pr.bottom) })
+
+        return true
+
+      }
+
+      // 3) Frei: links der Karte (Bar-Card oder Popup), Unterkanten bündig.
+
+      const card = el?.closest?.(".overall-costs-card") as HTMLElement | null
+
+      const target = card ?? el ?? (document.querySelector(".overall-costs-card") as HTMLElement | null)
+
+      const cr = target?.getBoundingClientRect()
+
+      if (!cr) return false
+
+      setAgentsRect({ left: Math.max(8, cr.left - AGENTS_WIDTH - CHART_GAP), top: null, bottom: Math.max(8, window.innerHeight - cr.bottom) })
+
+      return true
+
+    }
+
+    const openAgents = (el?: HTMLElement) => {
+
+      disarmHide()
+
+      if (!agentsAnchor(el)) {
+
+        say("agents: öffnen ohne Anker — verweigert")
+
+        return
+
+      }
+
+      setAgentsOpen(true)
+
+      say("agents: öffnen")
+
+    }
+
+    const hideAgents = () => {
+
+      setAgentsOpen(false)
+
+      setAgentsRect(undefined)
+
+      // Der Graph hat beim Oeffnen Platz für diese Card gelassen — zurückgeben.
+
+      if (chartOpen()) queueMicrotask(fixChartAnchor)
+
+    }
+
+    const peekAgents = (el?: HTMLElement) => {
+
+      if (agentsOpen()) return
+
+      openAgents(el)
+
+    }
+
+    const toggleAgents = (el?: HTMLElement) => {
+
+      if (agentsOpen()) hideAgents()
+
+      else openAgents(el)
 
     }
 
@@ -3340,6 +3536,130 @@ const openReleases = () => {
     )
 
 
+
+    // Agents-Card-Inhalt: Kopfzeile (Agenten + Session-Zähler + Gesamt-Kosten)
+
+    // und je Agent eine Zeile wie im Modell-Panel — Name, Token-Untertitel,
+
+    // Kosten rechts. Reaktiv über aggMemo() IN den JSX-Ausdrücken (Solid-
+
+    // Komponenten laufen nur einmal), Top-N via models-Option, danach eine
+
+    // gedämpfte "+ n weitere Agenten"-Zeile.
+
+    const AgentsPanelBody = () => {
+
+      const aggMemo = () => agentRows()
+
+      const usedRows = () =>
+
+        (aggMemo()?.rows ?? []).filter((row) => row.cost > 0 || row.input + row.output > 0)
+
+      return (
+
+        <Show
+
+          when={usedRows().length > 0}
+
+          fallback={
+
+            <div class="overall-costs-row overall-costs-models-none">
+
+              <span class="overall-costs-lbl">{ctx.t("costs.models.none")}</span>
+
+            </div>
+
+          }
+
+        >
+
+          <div class="overall-costs-row overall-costs-agents-head">
+
+            <ctx.ui.Icon name={ctx.icons.bot} size="small" />
+
+            <span class="overall-costs-lbl">
+
+              {ctx.t("costs.agents")}
+
+              {(aggMemo()?.count ?? 0) > 1 ? ` (${aggMemo()?.count})` : ""}
+
+            </span>
+
+            <span class="overall-costs-val">{money(aggMemo()?.cost ?? 0)}</span>
+
+          </div>
+
+          <For each={usedRows().slice(0, MODEL_LIMIT)}>
+
+            {(row) => (
+
+              <div class="overall-costs-row">
+
+                <span class="overall-costs-lbl overall-costs-model-label">
+
+                  <span class="overall-costs-model-name">{row.id}</span>
+
+                  <Show
+
+                    when={
+
+                      (SHOW_MODEL_TOKENS && row.input + row.output > 0) || row.count > 1
+
+                    }
+
+                  >
+
+                    <span class="overall-costs-model-sub">
+
+                      {[
+
+                        SHOW_MODEL_TOKENS && row.input + row.output > 0
+
+                          ? `in ${fmtTokCompact(row.input)} · out ${fmtTokCompact(row.output)}`
+
+                          : "",
+
+                        row.count > 1 ? `${row.count}×` : "",
+
+                      ]
+
+                        .filter(Boolean)
+
+                        .join(" · ")}
+
+                    </span>
+
+                  </Show>
+
+                </span>
+
+                <span class="overall-costs-val">{money(row.cost)}</span>
+
+              </div>
+
+            )}
+
+          </For>
+
+          <Show when={usedRows().length > MODEL_LIMIT}>
+
+            <div class="overall-costs-row overall-costs-more">
+
+              <span class="overall-costs-lbl">
+
+                + {usedRows().length - MODEL_LIMIT} {ctx.t("costs.agents.more")}
+
+              </span>
+
+            </div>
+
+          </Show>
+
+        </Show>
+
+      )
+
+    }
 
     const ModelPanelBody = () => (
 
@@ -3930,7 +4250,7 @@ const openReleases = () => {
 
       if (SHOT) return
 
-      if (!modelsOpen() && !modelsRect() && !chartOpen()) {
+      if (!modelsOpen() && !modelsRect() && !chartOpen() && !agentsOpen()) {
 
         disarmHide()
 
@@ -4195,9 +4515,15 @@ const openReleases = () => {
 
             // Hover-Anker: die Periodenzeilen öffnen das Modell-Panel auf dem
 
-            // passenden Tab; die Session-Zeile öffnet den Sessions-Tab.
+            // passenden Tab; die Session-Zeile öffnet den Sessions-Tab; die
+
+            // Agents-Zeile öffnet die schmale Agents-Card (Hover = Peek,
+
+            // Klick = auf/zu) — nur mit "agentsPanel" (Standard an).
 
             const hoverTab = HOVER_TABS[stat]
+
+            const agentsRow = stat === "agents" && AGENTS_PANEL
 
             const hoverProps =
 
@@ -4217,7 +4543,19 @@ const openReleases = () => {
 
                   }
 
-                : { class: "overall-costs-row" }
+                : agentsRow
+
+                  ? {
+
+                      class: "overall-costs-row overall-costs-row--hoverable",
+
+                      onMouseEnter: (event: MouseEvent) => peekAgents(event.currentTarget as HTMLElement),
+
+                      onClick: (event: MouseEvent) => toggleAgents(event.currentTarget as HTMLElement),
+
+                    }
+
+                  : { class: "overall-costs-row" }
 
             const chartable = stat === "today" || stat === "week" || stat === "month"
 
@@ -4314,11 +4652,19 @@ const openReleases = () => {
 
       if (event.key !== "Escape") return
 
-      // Erst den Verlaufs-Graph schließen, dann erst das Popup.
+      // Erst Verlaufs-Graph, dann Agents-Card, dann erst das Popup.
 
       if (chartOpen()) {
 
         hideChart()
+
+        return
+
+      }
+
+      if (agentsOpen()) {
+
+        hideAgents()
 
         return
 
@@ -4330,17 +4676,21 @@ const openReleases = () => {
 
     document.addEventListener("keydown", onPopupKey, true)
 
-    // Klick außerhalb von Karte/Panels schließt den (klick-gesteuerten) Graphen.
+    // Klick außerhalb von Karte/Panels schließt die klick-gesteuerten Cards
+
+    // (Verlaufs-Graph, Agents-Card).
 
     const onDocMouseDown = (event: MouseEvent) => {
 
-      if (!chartOpen()) return
+      if (!chartOpen() && !agentsOpen()) return
 
       const target = event.target as Element | null
 
       if (target && typeof target.closest === "function" && target.closest(".overall-costs-card, .overall-costs-models")) return
 
-      hideChart()
+      if (chartOpen()) hideChart()
+
+      if (agentsOpen()) hideAgents()
 
     }
 
@@ -4353,6 +4703,8 @@ const openReleases = () => {
       document.removeEventListener("mousedown", onDocMouseDown)
 
       hideChart()
+
+      hideAgents()
 
       setPopupOpen(false)
 
@@ -4486,7 +4838,37 @@ const openReleases = () => {
 
             </Portal>
 
-          </Show>
+          <Show when={agentsOpen() && agentsRect()}>
+
+            <Portal>
+
+              <FloatCard
+
+                extra="overall-costs-agents"
+
+                width={() => AGENTS_WIDTH}
+
+                pos={() => ({
+
+                  left: agentsRect()!.left,
+
+                  top: agentsRect()!.top,
+
+                  bottom: agentsRect()!.bottom,
+
+                })}
+
+                onMouseEnter={() => disarmHide()}
+
+              >
+
+                <AgentsPanelBody />
+
+              </FloatCard>
+
+            </Portal>
+
+          </Show>          </Show>
 
                 </>
 
@@ -4574,6 +4956,8 @@ const openReleases = () => {
 
                       hideChart()
 
+                      hideAgents()
+
                     }}
 
                   >
@@ -4593,6 +4977,34 @@ const openReleases = () => {
                     </div>
 
                   </div>
+
+                  <Show when={agentsOpen() && agentsRect()}>
+
+                    <FloatCard
+
+                      extra="overall-costs-agents"
+
+                      width={() => AGENTS_WIDTH}
+
+                      pos={() => ({
+
+                        left: agentsRect()!.left,
+
+                        top: agentsRect()!.top,
+
+                        bottom: agentsRect()!.bottom,
+
+                      })}
+
+                      onMouseEnter={() => disarmHide()}
+
+                    >
+
+                      <AgentsPanelBody />
+
+                    </FloatCard>
+
+                  </Show>
 
                 </Portal>
 

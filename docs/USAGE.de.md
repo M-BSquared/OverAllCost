@@ -171,6 +171,14 @@ wird nur, was abweichen soll.
   - `"chart": "header"` – **Variante mit EINEM Button** neben dem
     „Kosten"-Titel der Card.
   - `"chart": false` – Graph komplett aus.
+  - `"agentsPanel": true` (Standard) – **schmale Agents-Card**: Hover über die
+    **Agents-Zeile** zeigt sie als Peek (Klick schaltet auf/zu) — links neben
+    Karte/Modell-Panel/Graph. JE Agent der aktiven Session: Name, Tokenzeile
+    `in/out` (bei mehreren Sitzungen mit Zähler), Kosten rechts; die Kopfzeile
+    summiert Sitzungen und Gesamtkosten. Quelle ist dieselbe wie bei der
+    Agents-Zeile — die Summen können nicht auseinanderlaufen; das
+    Ensemble-Verhalten teilt die Card mit Panel und Graph.
+    `"agentsPanel": false` stellt sie ab.
   - `"numberLocale"` – Zahlenformat aller Beträge: `auto` (Standard) hält die
     bewährte de-DE-Gruppierung (`$1.234,56`); `"en-US"` macht daraus
     `$1,234.56` (deine Währung bleibt `currency`).
@@ -230,6 +238,14 @@ wird nur, was abweichen soll.
   (Titel, Tokenzeile `in/out`, Betrag) — die 500 neuesten Main-Sessions
   werden gescannt, null Extra-Abfragen (Liste kommt reaktiv vom Server);
   kein eigener Tab in der Tab-Zeile — das Panel erscheint nur bei dem Hover.
+- **Agents-Card (schmal, Standard an)**: Hover über die **Agents-Zeile**
+  (oder Klick) öffnet eine schmale Card links neben Karte/Panel/Graph —
+  JE Agent der aktiven Session: Name, Tokenzeile (`in/out`, bei mehreren
+  Sitzungen mit Zähler), Kosten rechts; die Kopfzeile summiert Sitzungen
+  und Gesamtkosten. Quelle ist dieselbe wie bei der Agents-Zeile — Card
+  und Zeile können nicht auseinanderlaufen. Die Card teilt das Ensemble-
+  Verhalten von Panel und Graph (Gnadenfrist, Fade, Escape/Außen-Klick).
+  `"agentsPanel": false` stellt sie ab.
 - **Verlaufs-Graph (Heute · Woche · Monat)**: Kein Button in der Bar — die
   Statistik-Zeile (Graph-Symbol + „Statistik") sitzt UNTER der Modell-Liste
   am Ende des Modelle-Panels. Hover zeigt die Graph-Card als Peek LINKS
