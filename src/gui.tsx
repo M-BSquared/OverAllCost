@@ -1946,7 +1946,7 @@ const openReleases = () => {
 
     // Card ist refreshChartNow ein No-op, der Takt kostet dann nichts.
 
-    setInterval(() => {
+    const chartTimer = setInterval(() => {
 
       refreshChartNow()
 
@@ -2022,6 +2022,36 @@ const openReleases = () => {
 
     }
 
+    // Nach einem Panel-Öffnen/-Umzug: ragt das Panel in eine offene
+
+    // Agents-Card, rückt diese links daneben — verweigert der Anker
+
+    // (Fensterrand), gewinnt das Panel und die Card schließt (wie
+
+    // placeChartLeft). Messung per queueMicrotask, nach dem Mounten.
+
+    const reconcileAgents = () => {
+
+      queueMicrotask(() => {
+
+        if (!agentsOpen()) return
+
+        const panelRect = modelsPanelEl()?.getBoundingClientRect()
+
+        const agentRect = document.querySelector(".overall-costs-agents")?.getBoundingClientRect()
+
+        if (!panelRect || !agentRect) return
+
+        const ox = Math.min(agentRect.right, panelRect.right) - Math.max(agentRect.left, panelRect.left)
+
+        const oy = Math.min(agentRect.bottom, panelRect.bottom) - Math.max(agentRect.top, panelRect.top)
+
+        if (ox > 1 && oy > 1 && !agentsAnchor()) hideAgents()
+
+      })
+
+    }
+
     const showModelPanel = (tab: ModelTabSource, el?: HTMLElement, inline?: boolean) => {
 
       disarmHide()
@@ -2039,6 +2069,8 @@ const openReleases = () => {
         setModelsRect(undefined)
 
         setModelsOpen(true)
+
+        reconcileAgents()
 
         return
 
@@ -2059,6 +2091,30 @@ const openReleases = () => {
       const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - 420))
 
       setModelsRect({ left, bottom: Math.max(8, window.innerHeight - r.top + 12) })
+
+      // Leisten-Kollision (~nur bei echter Überlappung — ohne Teleport):
+
+      reconcileAgents()
+
+      // Bar-geankerter Chart (left:10, anchorLeft undefined) rückt in die
+
+      // Kette, sonst ragt dieses Panel in ihn.
+
+      const chartState = chartOpen() ? chartRect() : undefined
+
+      if (chartState && chartState.anchorLeft === undefined) {
+
+        queueMicrotask(() => {
+
+          const fresh = chartOpen() ? chartRect() : undefined
+
+          if (fresh && fresh.anchorLeft === undefined) chartAnchor(chartPeriod())
+
+          reconcileAgents()
+
+        })
+
+      }
 
       if (!modelsOpen()) say(`panel: öffnen (portal @r.top=${Math.round(r.top)}, left=${Math.round(r.left)}, tab=${tab})`)
 
@@ -2598,6 +2654,26 @@ const openReleases = () => {
 
         }
 
+        // Diagnose: einzeln fehlgeschlagene Buckets benennen — nur im
+
+        // debug-Kanal, sonst still.
+
+        for (let bi = 0; bi < active.length; bi++) {
+
+          if (results[bi] === undefined) {
+
+            say(`chart(${period})[${active[bi]?.label ?? bi}] ${mode} from=${new Date(active[bi]!.from).toISOString()} to=${new Date(active[bi]!.to).toISOString()} — Einzel-Bucket fehlgeschlagen`)
+
+          }
+
+        }
+
+        // Snapshot der Rohwerte je Bucket (Debug) — zeigt in einem Blick,
+
+        // welcher Bucket welche Kosten bekam.
+
+        say(`chart(${period}) raw: [${results.map((r) => (r ? "$" + r.cost.toFixed(2) : "??")).join(" · ")}] mode=${mode}`)
+
         // Rohe Reihen mit Modell-Verteilung je Bucket (cum → Differenz).
 
         type Draft = { label: string; info: string; cost: number; steps: number; models: Array<ChartModelPart> }
@@ -3060,7 +3136,57 @@ const openReleases = () => {
 
         const r = el.getBoundingClientRect()
 
-        const left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - AGENTS_WIDTH))
+        let left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - AGENTS_WIDTH))
+
+        // Kollision mit offenen Panels/Charts: die Card rückt links neben
+
+        // den Nachbarn statt in ihn zu ragend (der Überdeckungs-Wächter
+
+        // meldete exakt Panel ↔ Agents im Leisten-Kontext). Hält der
+
+        // Fensterrand dagegen, wandert sie RECHTS hinter den Blocker; geht
+
+        // auch das nicht, öffnet sie gar nicht erst.
+
+        const blockers: Array<DOMRect> = []
+
+        for (const sel of [".overall-costs-models:not(.overall-costs-chart):not(.overall-costs-agents)", ".overall-costs-chart"]) {
+
+          const rc = document.querySelector(sel)?.getBoundingClientRect()
+
+          if (rc && rc.width > 0 && rc.height > 0) blockers.push(rc)
+
+        }
+
+        const free = (probe: number): boolean =>
+
+          blockers.every((rc) => probe >= rc.right + CHART_GAP || rc.left >= probe + AGENTS_WIDTH + CHART_GAP)
+
+        if (!free(left)) {
+
+          left = -1
+
+          for (const cand of [left, ...blockers.map((rc) => rc.right + CHART_GAP)].sort((a, b) => a - b)) {
+
+            if (cand >= 8 && cand <= window.innerWidth - 8 - AGENTS_WIDTH && free(cand)) {
+
+              left = cand
+
+              break
+
+            }
+
+          }
+
+          if (left < 8) {
+
+            say("agents: kein kollisionsfreier Platz im Leisten-Kontext — verweigert")
+
+            return false
+
+          }
+
+        }
 
         setAgentsRect({ left, top: null, bottom: Math.max(8, window.innerHeight - r.top + 12) })
 
@@ -5219,6 +5345,8 @@ const openReleases = () => {
 
           else say("shot: kein Kopf-Element gefunden")
 
+          if (SHOT === "today" || SHOT === "week" || SHOT === "month") openChart(SHOT)  // Debug: Chart gleich mit
+
         }, 4_000)
 
       }
@@ -5227,7 +5355,13 @@ const openReleases = () => {
 
     onCleanup(() => window.removeEventListener("resize", onResize))
 
-    return () => clearInterval(timer)
+    return () => {
+
+      clearInterval(timer)
+
+      clearInterval(chartTimer)
+
+    }
 
   },
 
